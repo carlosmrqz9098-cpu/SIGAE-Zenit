@@ -61,9 +61,108 @@ const TONO: Record<string, string> = {
   Cancelada: "rojo", Inactiva: "rojo", "No acreditado": "rojo", Fallida: "rojo",
 };
 
+/** Qué significa cada estado, en palabras sencillas. */
+export const SIGNIFICA: Record<string, string> = {
+  Borrador: "Ya está creada, pero todavía no se publica: aparece sola cuando abre su periodo.",
+  Activa: "Publicada y abierta para inscribirse.",
+  Llena: "Ya no tiene lugares libres.",
+  Cerrada: "La actividad ya terminó y se calcularon los créditos.",
+  Inactiva: "Se desactivó a mano; no aparece en el catálogo.",
+  Programado: "El periodo todavía no empieza.",
+  Activo: "El periodo está abierto: los alumnos se pueden inscribir.",
+  Cerrado: "El periodo ya terminó.",
+  Evaluada: "La actividad cerró y el crédito ya quedó definido.",
+  Cancelada: "El alumno se dio de baja.",
+};
+
 export function Insignia({ valor }: { valor: string | null | undefined }) {
   const v = valor ?? "Pendiente";
-  return <span className={`insignia insignia-${TONO[v] ?? "gris"}`}>{v}</span>;
+  return <span className={`insignia insignia-${TONO[v] ?? "gris"}`} title={SIGNIFICA[v]}>{v}</span>;
+}
+
+
+/** Para quién es la actividad. Las mixtas no llevan insignia para no llenar de ruido. */
+export function DirigidaInsignia({ valor }: { valor?: string | null }) {
+  if (!valor || valor === "Mixta") return null;
+  return (
+    <span className={`insignia insignia-${valor === "Femenil" ? "morado" : "azul"}`}
+      title={valor === "Femenil" ? "Solo pueden inscribirse mujeres" : "Solo pueden inscribirse hombres"}>{valor}</span>
+  );
+}
+
+/** Instrucción importante: se ve distinta del texto normal para que no se pase de largo. */
+export function Importante({ titulo, children, tono = "azul" }: { titulo?: string; children: ReactNode; tono?: "azul" | "ambar" | "verde" }) {
+  return (
+    <div className={`importante importante-${tono}`} role="note">
+      <Icono nombre={tono === "ambar" ? "alerta" : tono === "verde" ? "check" : "info"} tam={20} />
+      <div>{titulo && <strong>{titulo}</strong>}<div>{children}</div></div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Estado del crédito (grande y claro)
+const CREDITO: Record<string, { tono: string; icono: string; alumno: string; otros: string }> = {
+  Acreditado: { tono: "verde", icono: "check", alumno: "¡Ya tienes tu crédito!", otros: "Cumplió asistencia y evidencia" },
+  "No acreditado": { tono: "rojo", icono: "cerrar", alumno: "No cumpliste la asistencia o la evidencia", otros: "No cumple asistencia o evidencia" },
+  Pendiente: { tono: "amarillo", icono: "reloj", alumno: "Todavía no te evalúan", otros: "Falta capturar asistencia y evidencia" },
+  Cancelada: { tono: "morado", icono: "cerrar", alumno: "Te diste de baja", otros: "Se dio de baja" },
+};
+
+/** Muestra el crédito con color, ícono y una frase corta para que se entienda a la primera. */
+export function EstadoCredito({ valor, para = "otros", chico }: { valor: string | null | undefined; para?: "alumno" | "otros"; chico?: boolean }) {
+  const v = valor ?? "Pendiente";
+  const c = CREDITO[v] ?? CREDITO.Pendiente;
+  return (
+    <div className={`estado-credito ec-${c.tono} ${chico ? "chico" : ""}`}>
+      <span className="ec-icono" aria-hidden><Icono nombre={c.icono} tam={chico ? 16 : 22} /></span>
+      <span className="ec-texto">
+        <strong>{v}</strong>
+        <small>{para === "alumno" ? c.alumno : c.otros}</small>
+      </span>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Paginación
+/** Parte una lista en páginas. Regresa la página visible y los datos para <Paginacion>. */
+export function usePaginas<T>(lista: T[], porPagina = 10) {
+  const [pagina, setPagina] = useState(1);
+  const total = lista.length;
+  const paginas = Math.max(1, Math.ceil(total / porPagina));
+  const actual = Math.min(pagina, paginas);
+  useEffect(() => { setPagina(1); }, [total]);  // si cambia la búsqueda o el filtro, empieza en la página 1
+  const visibles = lista.slice((actual - 1) * porPagina, actual * porPagina);
+  return { visibles, pagina: actual, paginas, total, porPagina, setPagina };
+}
+
+export function Paginacion({ pagina, paginas, total, porPagina, setPagina }: {
+  pagina: number; paginas: number; total: number; porPagina: number; setPagina: (n: number) => void;
+}) {
+  if (total === 0) return null;
+  const desde = (pagina - 1) * porPagina + 1;
+  const hasta = Math.min(pagina * porPagina, total);
+  const ir = (n: number) => { setPagina(n); document.getElementById("contenido")?.scrollIntoView({ block: "start" }); };
+  // Números visibles: primera, última y las vecinas de la actual
+  const nums = Array.from({ length: paginas }, (_, i) => i + 1)
+    .filter((n) => n === 1 || n === paginas || Math.abs(n - pagina) <= 1);
+  return (
+    <nav className="paginacion" aria-label="Páginas">
+      <span className="paginacion-info">Mostrando <strong>{desde}–{hasta}</strong> de <strong>{total}</strong></span>
+      {paginas > 1 && (
+        <div className="paginacion-botones">
+          <button className="pag-btn" disabled={pagina <= 1} onClick={() => ir(pagina - 1)} aria-label="Página anterior">‹ Anterior</button>
+          {nums.map((n, i) => (
+            <span key={n} className="pag-grupo">
+              {i > 0 && n - nums[i - 1] > 1 && <span className="pag-puntos">…</span>}
+              <button className={`pag-btn ${n === pagina ? "actual" : ""}`} aria-current={n === pagina ? "page" : undefined}
+                onClick={() => ir(n)}>{n}</button>
+            </span>
+          ))}
+          <button className="pag-btn" disabled={pagina >= paginas} onClick={() => ir(pagina + 1)} aria-label="Página siguiente">Siguiente ›</button>
+        </div>
+      )}
+    </nav>
+  );
 }
 
 // ------------------------------------------------------------------ Encabezado de página

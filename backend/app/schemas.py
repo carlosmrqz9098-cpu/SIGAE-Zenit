@@ -21,6 +21,8 @@ def _correo(v: str) -> str:
 Correo = Annotated[str, Field(max_length=150), AfterValidator(_correo)]
 
 Rol = Literal["Administrador", "Personal", "Docente", "Alumno"]
+Sexo = Literal["Hombre", "Mujer"]
+DirigidaA = Literal["Mixta", "Varonil", "Femenil"]
 
 
 class _Base(BaseModel):
@@ -68,6 +70,7 @@ class ActividadEntrada(_Base):
     hora_inicio: time
     hora_fin: time
     cupo_maximo: int = Field(gt=0, le=10000)
+    dirigida_a: DirigidaA = "Mixta"
 
     @model_validator(mode="after")
     def _horas(self):
@@ -82,6 +85,7 @@ class UsuarioNuevo(_Base):
     correo: Correo
     rol: Rol
     matricula: str | None = Field(default=None, max_length=20)
+    sexo: Sexo | None = None
     contrasena: str = Field(min_length=8, max_length=72)
 
     @model_validator(mode="after")
@@ -89,6 +93,7 @@ class UsuarioNuevo(_Base):
         if self.rol == "Alumno" and not self.matricula:
             raise ValueError("Los alumnos necesitan matrícula")
         if self.rol != "Alumno":
+            self.sexo = None
             self.matricula = None
         return self
 
@@ -97,6 +102,7 @@ class UsuarioCambios(_Base):
     nombre: str = Field(min_length=1, max_length=150)
     rol: Rol
     matricula: str | None = Field(default=None, max_length=20)
+    sexo: Sexo | None = None
     activo: bool
 
     @model_validator(mode="after")
@@ -161,3 +167,84 @@ class ConfirmarSubida(_Base):
     ruta: str = Field(min_length=1, max_length=300)
     nombre: str = Field(min_length=1, max_length=200)
     tipo_mime: str
+
+
+# ------------------------------------------------------------ registro y recuperar contraseña
+DOMINIO_ITP = "@pachuca.tecnm.mx"
+_PATRON_NOMBRE = re.compile(r"^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+( [A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)*$")
+_PATRON_MATRICULA = re.compile(r"^\d{8}$")
+_PATRON_CODIGO = re.compile(r"^\d{6}$")
+
+
+def _solo_letras(v: str) -> str:
+    v = " ".join(v.split())  # quita espacios dobles
+    if not _PATRON_NOMBRE.match(v):
+        raise ValueError("Usa solo letras (se permiten acentos, ñ y espacios)")
+    return v
+
+
+def _correo_itp(v: str) -> str:
+    if not v.endswith(DOMINIO_ITP):
+        raise ValueError("Usa tu correo institucional que termina en @pachuca.tecnm.mx")
+    return v
+
+
+def _contrasena_segura(v: str) -> str:
+    if not re.search(r"[A-Za-z]", v) or not re.search(r"\d", v):
+        raise ValueError("La contraseña debe tener al menos una letra y un número")
+    return v
+
+
+def _codigo(v: str) -> str:
+    v = v.replace(" ", "")
+    if not _PATRON_CODIGO.match(v):
+        raise ValueError("El código son 6 números")
+    return v
+
+
+Nombres = Annotated[str, Field(min_length=2, max_length=70), AfterValidator(_solo_letras)]
+CorreoITP = Annotated[Correo, AfterValidator(_correo_itp)]
+ContrasenaSegura = Annotated[str, Field(min_length=8, max_length=72), AfterValidator(_contrasena_segura)]
+Codigo = Annotated[str, Field(max_length=10), AfterValidator(_codigo)]
+
+
+def _matricula_alumno(v: str) -> str:
+    if not _PATRON_MATRICULA.match(v):
+        raise ValueError("La matrícula son 8 números, por ejemplo 21200123")
+    return v
+
+
+Matricula = Annotated[str, Field(max_length=20), AfterValidator(_matricula_alumno)]
+
+
+class Registro(_Base):
+    """Solo alumnos se registran solos; a los docentes los da de alta el admin."""
+    nombres: Nombres
+    apellidos: Nombres
+    correo: CorreoITP
+    matricula: Matricula
+    sexo: Sexo
+    contrasena: ContrasenaSegura
+
+    @property
+    def nombre_completo(self) -> str:
+        return f"{self.nombres} {self.apellidos}"
+
+
+class SoloCorreo(_Base):
+    correo: Correo
+
+
+class ConfirmarCodigo(_Base):
+    correo: Correo
+    codigo: Codigo
+
+
+class NuevaContrasenaConCodigo(_Base):
+    correo: Correo
+    codigo: Codigo
+    contrasena: ContrasenaSegura
+
+
+class MiSexo(_Base):
+    sexo: Sexo

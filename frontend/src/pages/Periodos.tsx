@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Icono } from "../components/Icono";
-import { Boton, CajaError, Campo, Cargando, Encabezado, Insignia, Modal, useAvisos, Vacio } from "../components/ui";
+import { Boton, CajaError, Campo, Cargando, Encabezado, Insignia, Modal, Paginacion, useAvisos, usePaginas, Vacio } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { aInputLocal, deInputLocal, fechaHora } from "../lib/formato";
 import { useSesion } from "../lib/sesion";
@@ -47,32 +47,46 @@ export function Periodos() {
     }
   }
 
+  const [filtro, setFiltro] = useState("");
+  const lista = (datos ?? []).filter((p) => !filtro || p.nombre.toLowerCase().includes(filtro.toLowerCase()));
+  const pag = usePaginas(lista, 10);
+
   return (
     <>
       <Encabezado titulo="Periodos de inscripción" texto="El sistema abre y cierra cada periodo solo, en la fecha y hora indicadas."
         acciones={esAdmin && <Boton icono="mas" onClick={() => abrir("nuevo")}>Nuevo periodo</Boton>} />
+      {datos && datos.length > 0 && (
+        <div className="filtros">
+          <label className="buscador">
+            <Icono nombre="buscar" tam={18} />
+            <input type="search" placeholder="Buscar periodo" value={filtro} onChange={(e) => setFiltro(e.target.value)} aria-label="Buscar periodos" />
+          </label>
+        </div>
+      )}
       {cargando && !datos && <Cargando />}
       {error && <CajaError mensaje={error} reintentar={recargar} />}
       {datos && datos.length === 0 && <Vacio titulo="No hay periodos registrados" texto={esAdmin ? "Registra el primero para poder crear actividades." : undefined} />}
-      {datos && datos.length > 0 && (
+      {datos && datos.length > 0 && lista.length === 0 && <Vacio titulo="Ningún periodo coincide" texto="Cambia la búsqueda." />}
+      {lista.length > 0 && (
         <div className="tabla-envoltura">
           <table className="tabla">
             <thead><tr><th scope="col">Periodo</th><th scope="col">Abre</th><th scope="col">Cierra</th><th scope="col">Actividades</th><th scope="col">Estado</th>{esAdmin && <th scope="col"><span className="sr">Acciones</span></th>}</tr></thead>
             <tbody>
-              {datos.map((p) => (
+              {pag.visibles.map((p) => (
                 <tr key={p.id_periodo}>
                   <td data-col="Periodo"><strong>{p.nombre}</strong></td>
                   <td data-col="Abre">{fechaHora(p.fecha_hora_inicio)}</td>
                   <td data-col="Cierra">{fechaHora(p.fecha_hora_fin)}</td>
                   <td data-col="Actividades">{p.actividades}</td>
                   <td data-col="Estado"><Insignia valor={p.estado} /></td>
-                  {esAdmin && <td className="acciones-fila">{p.estado !== "Cerrado" && <button className="icono-btn" onClick={() => abrir(p)} aria-label={`Editar ${p.nombre}`} title="Editar"><Icono nombre="editar" /></button>}</td>}
+                  {esAdmin && <td className="acciones-fila">{p.estado !== "Cerrado" && <button className="icono-btn con-texto editar" onClick={() => abrir(p)} aria-label={`Editar ${p.nombre}`} title="Editar"><Icono nombre="editar" tam={18} /><span>Editar</span></button>}</td>}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+      {lista.length > 0 && <Paginacion {...pag} />}
 
       <Modal titulo={editando === "nuevo" ? "Nuevo periodo" : "Editar periodo"} abierto={!!editando} alCerrar={() => setEditando(null)}
         pie={<><Boton variante="fantasma" onClick={() => setEditando(null)} disabled={guardando}>Cancelar</Boton><Boton type="submit" form="form-periodo" cargando={guardando}>Guardar</Boton></>}>

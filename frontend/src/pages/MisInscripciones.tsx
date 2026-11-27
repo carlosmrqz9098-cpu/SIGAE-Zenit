@@ -1,16 +1,29 @@
 import { useState } from "react";
 import { TiraDias } from "../components/Horario";
 import { Icono } from "../components/Icono";
-import { Boton, CajaError, Cargando, Confirmar, Encabezado, Insignia, useAvisos, Vacio } from "../components/ui";
+import { Boton, CajaError, Cargando, Confirmar, Encabezado, EstadoCredito, Importante, useAvisos, Vacio } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { Enlace } from "../lib/router";
 import type { MiInscripcion } from "../lib/tipos";
 import { useCarga } from "../lib/useCarga";
 
+/** Qué le falta al alumno, en palabras. Solo informa; el estatus lo calcula el sistema. */
+function siguientePaso(i: MiInscripcion) {
+  if (i.estatus_credito === "Acreditado") return "¡Listo! Tu crédito ya está acreditado.";
+  if (i.estado_inscripcion === "Evaluada") return null;
+  const quien = i.responsable ?? "tu responsable";
+  if (i.porcentaje_asistencia === null && i.evidencia_cumplida === null)
+    return `${quien} todavía no captura tu asistencia ni tu evidencia.`;
+  if (!i.evidencia_cumplida) return `Entrega tu evidencia a ${quien}; se registra en el sistema cuando la recibe.`;
+  return "Sigue asistiendo: tu crédito se calcula al cerrar la actividad.";
+}
+
 function Progreso({ i }: { i: MiInscripcion }) {
   if (i.estado_inscripcion === "Cancelada") return <p className="texto-suave">Te diste de baja de esta actividad.</p>;
   const asistencia = i.porcentaje_asistencia;
+  const paso = siguientePaso(i);
   return (
+    <>
     <div className="progreso">
       <div className="progreso-item">
         <span>Asistencia</span>
@@ -26,6 +39,8 @@ function Progreso({ i }: { i: MiInscripcion }) {
         {i.evidencia_cumplida === null ? <em>Sin capturar</em> : i.evidencia_cumplida ? <strong className="ok">Entregada</strong> : <strong className="no">No entregada</strong>}
       </div>
     </div>
+    {paso && <p className="progreso-ayuda">{paso}</p>}
+    </>
   );
 }
 
@@ -55,7 +70,8 @@ export function MisInscripciones() {
 
   return (
     <>
-      <Encabezado titulo="Mis inscripciones" texto="Tu crédito se acredita solo cuando cumples la asistencia mínima y entregas tu evidencia." />
+      <Encabezado titulo="Mis inscripciones" />
+      <Importante titulo="Para ganar tu crédito">Cumple la <strong>asistencia mínima</strong> y entrega tu <strong>evidencia</strong> al responsable. El sistema lo marca solo.</Importante>
       {cargando && !datos && <Cargando />}
       {error && <CajaError mensaje={error} reintentar={recargar} />}
       {datos && datos.length === 0 && (
@@ -72,8 +88,8 @@ export function MisInscripciones() {
                 <p className="texto-suave">{i.aula}{i.ubicacion ? `, ${i.ubicacion}` : ""}{i.responsable ? ` · ${i.responsable}` : ""}</p>
               </div>
               <div className="credito">
-                <span>Crédito</span>
-                <Insignia valor={i.estado_inscripcion === "Cancelada" ? "Cancelada" : i.estatus_credito} />
+                <span>Mi crédito</span>
+                <EstadoCredito para="alumno" valor={i.estado_inscripcion === "Cancelada" ? "Cancelada" : i.estatus_credito} />
               </div>
             </div>
             <TiraDias dias={i.dias} inicio={i.hora_inicio} fin={i.hora_fin} />
@@ -84,7 +100,7 @@ export function MisInscripciones() {
                   <Icono nombre="materiales" tam={18} /><span>Materiales</span>
                 </Enlace>
                 {i.puede_darse_de_baja && (
-                  <Boton variante="fantasma" onClick={() => setBaja(i)}>Darme de baja</Boton>
+                  <Boton variante="fantasma" className="btn-baja" icono="cerrar" onClick={() => setBaja(i)}>Darme de baja</Boton>
                 )}
               </div>
             )}

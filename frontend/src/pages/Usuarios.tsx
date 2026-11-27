@@ -1,14 +1,17 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Icono } from "../components/Icono";
-import { Boton, CajaError, Campo, Cargando, Encabezado, Insignia, Modal, useAvisos, Vacio } from "../components/ui";
+import { Boton, CajaError, Campo, Cargando, Encabezado, Importante, Modal, Paginacion, useAvisos, usePaginas, Vacio } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { fecha } from "../lib/formato";
 import { useSesion } from "../lib/sesion";
 import type { Rol } from "../lib/tipos";
 import { useCarga } from "../lib/useCarga";
 
-interface U { id_usuario: number; nombre: string; correo: string; rol: Rol; matricula: string | null; activo: boolean; creado_en: string }
+interface U { id_usuario: number; nombre: string; correo: string; rol: Rol; matricula: string | null; sexo?: string | null; activo: boolean; creado_en: string; pendiente?: boolean }
 const ROLES: Rol[] = ["Alumno", "Docente", "Personal", "Administrador"];
+const NOMBRE_ROL: Record<Rol, string> = {
+  Alumno: "Alumno", Docente: "Docente", Personal: "Personal de Extra-Escolares", Administrador: "Administrador",
+};
 
 export function Usuarios() {
   const { usuario } = useSesion();
@@ -16,23 +19,41 @@ export function Usuarios() {
   const { datos, error, cargando, recargar } = useCarga<U[]>("/api/usuarios");
   const [filtro, setFiltro] = useState("");
   const [rol, setRol] = useState("");
+  const [pestana, setPestana] = useState<"auto" | "nuevos" | "registrados">("auto");
+  const [aceptando, setAceptando] = useState<number | null>(null);
   const [editando, setEditando] = useState<U | "nuevo" | null>(null);
-  const [form, setForm] = useState({ nombre: "", correo: "", rol: "Alumno" as Rol, matricula: "", contrasena: "", activo: true });
+  const [form, setForm] = useState({ nombre: "", correo: "", rol: "Alumno" as Rol, matricula: "", sexo: "", contrasena: "", activo: true });
   const [clave, setClave] = useState<U | null>(null);
   const [nuevaClave, setNuevaClave] = useState("");
   const [errorForm, setErrorForm] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const avisar = useAvisos();
 
-  const lista = useMemo(() => (datos ?? []).filter((u) =>
-    (!rol || u.rol === rol) && (!filtro || `${u.nombre} ${u.correo} ${u.matricula ?? ""}`.toLowerCase().includes(filtro.toLowerCase()))), [datos, filtro, rol]);
+  const pendientes = (datos ?? []).filter((u) => u.pendiente).length;
+  const verNuevos = pestana !== "registrados" && pendientes > 0; // si hay nuevos, se abren primero
+  const lista = useMemo(() => (datos ?? []).filter((u) => (verNuevos ? u.pendiente : !u.pendiente) &&
+    (!rol || u.rol === rol) && (!filtro || `${u.nombre} ${u.correo} ${u.matricula ?? ""}`.toLowerCase().includes(filtro.toLowerCase()))), [datos, filtro, rol, verNuevos]);
+
+  async function aceptar(u: U) {
+    setAceptando(u.id_usuario);
+    try {
+      await api(`/api/usuarios/${u.id_usuario}`, { method: "PUT", body: { nombre: u.nombre, rol: u.rol, matricula: u.matricula, sexo: u.sexo ?? null, activo: true } });
+      avisar(`Se aceptó a ${u.nombre}. Ya puede iniciar sesión.`);
+      recargar();
+    } catch (err) {
+      avisar((err as ApiError).message, "error");
+    } finally {
+      setAceptando(null);
+    }
+  }
+  const pag = usePaginas(lista, 10);
 
   function abrir(u: U | "nuevo") {
     setErrorForm(null);
     setEditando(u);
     setForm(u === "nuevo"
-      ? { nombre: "", correo: "", rol: "Alumno", matricula: "", contrasena: "", activo: true }
-      : { nombre: u.nombre, correo: u.correo, rol: u.rol, matricula: u.matricula ?? "", contrasena: "", activo: u.activo });
+      ? { nombre: "", correo: "", rol: "Alumno", matricula: "", sexo: "", contrasena: "", activo: true }
+      : { nombre: u.nombre, correo: u.correo, rol: u.rol, matricula: u.matricula ?? "", sexo: u.sexo ?? "", contrasena: "", activo: u.activo });
   }
 
   async function guardar(e: FormEvent) {
@@ -44,10 +65,10 @@ export function Usuarios() {
     setErrorForm(null);
     try {
       if (editando === "nuevo") {
-        await api("/api/usuarios", { method: "POST", body: { nombre: form.nombre, correo: form.correo, rol: form.rol, matricula: form.matricula || null, contrasena: form.contrasena } });
+        await api("/api/usuarios", { method: "POST", body: { nombre: form.nombre, correo: form.correo, rol: form.rol, matricula: form.matricula || null, sexo: form.sexo || null, contrasena: form.contrasena } });
         avisar(`Se registró a ${form.nombre}. Ya puede iniciar sesión.`);
       } else if (editando) {
-        await api(`/api/usuarios/${editando.id_usuario}`, { method: "PUT", body: { nombre: form.nombre, rol: form.rol, matricula: form.matricula || null, activo: form.activo } });
+        await api(`/api/usuarios/${editando.id_usuario}`, { method: "PUT", body: { nombre: form.nombre, rol: form.rol, matricula: form.matricula || null, sexo: form.sexo || null, activo: form.activo } });
         avisar("Cambios guardados");
       }
       setEditando(null);
@@ -83,6 +104,25 @@ export function Usuarios() {
     <>
       <Encabezado titulo="Usuarios" texto={esAdmin ? "Registra cuentas, asigna roles y desactiva accesos." : "Consulta de las personas registradas."}
         acciones={esAdmin && <Boton icono="mas" onClick={() => abrir("nuevo")}>Nuevo usuario</Boton>} />
+      <div className="pestanas" role="tablist" aria-label="Tipo de usuarios">
+        <button role="tab" aria-selected={!verNuevos} className={!verNuevos ? "activa" : ""} onClick={() => setPestana("registrados")}>
+          Usuarios registrados <span className="conteo">{(datos ?? []).length - pendientes}</span>
+        </button>
+        <button role="tab" aria-selected={verNuevos} className={verNuevos ? "activa" : ""} disabled={pendientes === 0} onClick={() => setPestana("nuevos")}>
+          Nuevos por aceptar <span className={`conteo ${pendientes ? "alerta" : ""}`}>{pendientes}</span>
+        </button>
+      </div>
+      {verNuevos && (
+        <Importante tono="ambar" titulo="Revisa antes de aceptar">
+          Estos alumnos se registraron solos y ya confirmaron su correo. Acepta solo si su nombre y matrícula son reales; hasta entonces no pueden entrar.
+        </Importante>
+      )}
+      {!verNuevos && pendientes > 0 && (
+        <Importante tono="ambar">
+          <strong>{pendientes === 1 ? "1 alumno espera" : `${pendientes} alumnos esperan`}</strong> que aceptes su cuenta.{" "}
+          <button type="button" className="enlace-boton" onClick={() => setPestana("nuevos")}>Verlos</button>
+        </Importante>
+      )}
       <div className="filtros">
         <label className="buscador">
           <Icono nombre="buscar" tam={18} />
@@ -90,28 +130,34 @@ export function Usuarios() {
         </label>
         <select value={rol} onChange={(e) => setRol(e.target.value)} aria-label="Filtrar por rol">
           <option value="">Todos los roles</option>
-          {ROLES.map((r) => <option key={r}>{r}</option>)}
+          {ROLES.map((r) => <option key={r} value={r}>{NOMBRE_ROL[r]}</option>)}
         </select>
       </div>
       {cargando && !datos && <Cargando />}
       {error && <CajaError mensaje={error} reintentar={recargar} />}
-      {datos && lista.length === 0 && <Vacio titulo="Nadie coincide con la búsqueda" />}
+      {datos && lista.length === 0 && <Vacio titulo={filtro || rol ? "Nadie coincide con la búsqueda" : "No hay nadie aquí"} texto={filtro || rol ? "Cambia la búsqueda o el filtro de rol." : undefined} />}
       {lista.length > 0 && (
         <div className="tabla-envoltura">
           <table className="tabla">
             <thead><tr><th scope="col">Nombre</th><th scope="col">Rol</th><th scope="col">Matrícula</th><th scope="col">Alta</th><th scope="col">Acceso</th>{esAdmin && <th scope="col"><span className="sr">Acciones</span></th>}</tr></thead>
             <tbody>
-              {lista.map((u) => (
+              {pag.visibles.map((u) => (
                 <tr key={u.id_usuario} className={u.activo ? "" : "apagada"}>
                   <td data-col="Nombre"><strong>{u.nombre}</strong><span className="texto-suave">{u.correo}</span></td>
-                  <td data-col="Rol">{u.rol}</td>
+                  <td data-col="Rol">{NOMBRE_ROL[u.rol] ?? u.rol}{u.rol === "Alumno" && <span className="texto-suave">{u.sexo ?? "Sin indicar sexo"}</span>}</td>
                   <td data-col="Matrícula">{u.matricula ?? "—"}</td>
                   <td data-col="Alta">{fecha(u.creado_en)}</td>
-                  <td data-col="Acceso"><span className={`insignia insignia-${u.activo ? "verde" : "rojo"}`}>{u.activo ? "Activo" : "Desactivado"}</span></td>
+                  <td data-col="Acceso">{u.pendiente
+                    ? <span className="insignia insignia-amarillo" title="Se registró solo y confirmó su correo; falta que el admin lo acepte.">Por aceptar</span>
+                    : <span className={`insignia insignia-${u.activo ? "verde" : "rojo"}`}>{u.activo ? "Activo" : "Desactivado"}</span>}</td>
                   {esAdmin && (
                     <td className="acciones-fila">
-                      <button className="icono-btn" onClick={() => abrir(u)} aria-label={`Editar ${u.nombre}`} title="Editar"><Icono nombre="editar" /></button>
-                      <button className="icono-btn" onClick={() => { setErrorForm(null); setNuevaClave(""); setClave(u); }} aria-label={`Nueva contraseña para ${u.nombre}`} title="Asignar contraseña"><Icono nombre="bloquear" /></button>
+                      {u.pendiente && (
+                        <button className="icono-btn con-texto exito" onClick={() => aceptar(u)} disabled={aceptando === u.id_usuario}
+                          aria-label={`Aceptar a ${u.nombre}`} title="Aceptar su cuenta"><Icono nombre="check" tam={18} /><span>Aceptar</span></button>
+                      )}
+                      <button className="icono-btn con-texto editar" onClick={() => abrir(u)} aria-label={`Editar ${u.nombre}`} title="Editar"><Icono nombre="editar" tam={18} /><span>Editar</span></button>
+                      <button className="icono-btn con-texto cuidado" onClick={() => { setErrorForm(null); setNuevaClave(""); setClave(u); }} aria-label={`Nueva contraseña para ${u.nombre}`} title="Asignar contraseña"><Icono nombre="bloquear" tam={18} /><span>Contraseña</span></button>
                     </td>
                   )}
                 </tr>
@@ -120,6 +166,7 @@ export function Usuarios() {
           </table>
         </div>
       )}
+      {lista.length > 0 && <Paginacion {...pag} />}
 
       <Modal titulo={editando === "nuevo" ? "Nuevo usuario" : "Editar usuario"} abierto={!!editando} alCerrar={() => setEditando(null)}
         pie={<><Boton variante="fantasma" onClick={() => setEditando(null)} disabled={guardando}>Cancelar</Boton><Boton type="submit" form="form-usuario" cargando={guardando}>Guardar</Boton></>}>
@@ -131,10 +178,17 @@ export function Usuarios() {
           </Campo>
           <div className="rejilla-2">
             <Campo etiqueta="Rol *" ayuda={propio ? "No puedes cambiar tu propio rol." : undefined}>
-              <select value={form.rol} disabled={propio} onChange={(e) => setForm({ ...form, rol: e.target.value as Rol })}>{ROLES.map((r) => <option key={r}>{r}</option>)}</select>
+              <select value={form.rol} disabled={propio} onChange={(e) => setForm({ ...form, rol: e.target.value as Rol })}>{ROLES.map((r) => <option key={r} value={r}>{NOMBRE_ROL[r]}</option>)}</select>
             </Campo>
             {form.rol === "Alumno" && <Campo etiqueta="Matrícula *"><input value={form.matricula} onChange={(e) => setForm({ ...form, matricula: e.target.value })} maxLength={20} /></Campo>}
           </div>
+          {form.rol === "Alumno" && (
+            <Campo etiqueta="Sexo" ayuda="Sirve para las actividades varoniles y femeniles.">
+              <select value={form.sexo} onChange={(e) => setForm({ ...form, sexo: e.target.value })}>
+                <option value="">Sin indicar</option><option value="Hombre">Hombre</option><option value="Mujer">Mujer</option>
+              </select>
+            </Campo>
+          )}
           {editando === "nuevo" ? (
             <Campo etiqueta="Contraseña inicial *" ayuda="Mínimo 8 caracteres. Entrégala a la persona en privado.">
               <input type="text" autoComplete="new-password" value={form.contrasena} onChange={(e) => setForm({ ...form, contrasena: e.target.value })} />
