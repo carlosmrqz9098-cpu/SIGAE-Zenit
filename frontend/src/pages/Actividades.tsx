@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { TiraDias } from "../components/Horario";
 import { Icono } from "../components/Icono";
+import { OrdenMovil, ThOrdenable, useOrden } from "../components/Orden";
 import { Boton, CajaError, Campo, Cargando, Confirmar, DirigidaInsignia, Encabezado, Insignia, Modal, Paginacion, useAvisos, usePaginas, Vacio } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { hora } from "../lib/formato";
@@ -17,6 +18,9 @@ interface Opcion { id: number; texto: string }
 
 const VACIA = { id_periodo: "", id_aula: "", id_responsable: "", nombre: "", descripcion: "", dias: "", hora_inicio: "", hora_fin: "", cupo_maximo: "", dirigida_a: "Mixta" };
 const DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+// Columnas que se pueden ordenar con clic en su título (SCRUM-73)
+type ColActividad = "nombre" | "cupo" | "estado";
+const valorActividad = (a: Actividad, c: ColActividad) => (c === "nombre" ? a.nombre : c === "cupo" ? a.cupo_maximo : a.estado);
 
 export function Actividades() {
   const { datos, error, cargando, recargar } = useCarga<Actividad[]>("/api/actividades");
@@ -43,7 +47,8 @@ export function Actividades() {
     (!estado || a.estado === estado) &&
     (!filtro || `${a.nombre} ${a.aula} ${a.responsable ?? ""} ${a.periodo}`.toLowerCase().includes(filtro.toLowerCase())),
   ), [datos, filtro, estado]);
-  const pag = usePaginas(lista, 10);
+  const { ordenada, orden, alternar, setOrden } = useOrden(lista, valorActividad);
+  const pag = usePaginas(ordenada, 10);
 
   function abrir(a: Actividad | "nueva") {
     setErrorForm(null);
@@ -141,11 +146,12 @@ export function Actividades() {
       {error && <CajaError mensaje={error} reintentar={recargar} />}
       {datos && lista.length === 0 && <Vacio titulo={datos.length ? "Ninguna actividad coincide" : "Todavía no hay actividades"} texto={datos.length ? "Cambia la búsqueda o el filtro." : "Crea la primera con el botón Nueva actividad."} />}
 
+      {lista.length > 1 && <OrdenMovil orden={orden} setOrden={setOrden} opciones={[{ columna: "nombre", texto: "Actividad" }, { columna: "cupo", texto: "Cupo" }, { columna: "estado", texto: "Estado" }]} />}
       {lista.length > 0 && (
         <div className="tabla-envoltura">
           <table className="tabla">
             <thead>
-              <tr><th scope="col">Actividad</th><th scope="col">Horario</th><th scope="col">Cupo</th><th scope="col">Estado</th><th scope="col"><span className="sr">Acciones</span></th></tr>
+              <tr><ThOrdenable columna="nombre" orden={orden} alternar={alternar}>Actividad</ThOrdenable><th scope="col">Horario</th><ThOrdenable columna="cupo" orden={orden} alternar={alternar}>Cupo</ThOrdenable><ThOrdenable columna="estado" orden={orden} alternar={alternar}>Estado</ThOrdenable><th scope="col"><span className="sr">Acciones</span></th></tr>
             </thead>
             <tbody>
               {pag.visibles.map((a) => (
