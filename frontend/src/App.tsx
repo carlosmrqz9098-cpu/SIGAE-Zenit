@@ -10,6 +10,7 @@ import { Actividades } from "./pages/Actividades";
 import { Aulas } from "./pages/Aulas";
 import { Bitacora } from "./pages/Bitacora";
 import { Catalogo } from "./pages/Catalogo";
+import { Constancia } from "./pages/Constancia";
 import { Grupo } from "./pages/Grupo";
 import { Inicio } from "./pages/Inicio";
 import { Login } from "./pages/Login";
@@ -29,6 +30,7 @@ const RUTAS: { patron: string; pagina: Pagina; roles: Rol[]; responsable?: boole
   { patron: "/", pagina: Inicio, roles: TODOS },
   { patron: "/catalogo", pagina: Catalogo, roles: ["Alumno"] },
   { patron: "/mis-inscripciones", pagina: MisInscripciones, roles: ["Alumno"] },
+  { patron: "/constancia/:id", pagina: Constancia, roles: ["Alumno"] },
   { patron: "/actividades/:id/materiales", pagina: Materiales, roles: TODOS },
   { patron: "/grupos", pagina: MisGrupos, roles: ["Docente"], responsable: true },
   { patron: "/grupos/:id", pagina: Grupo, roles: ["Docente", ...GESTION], responsable: true },

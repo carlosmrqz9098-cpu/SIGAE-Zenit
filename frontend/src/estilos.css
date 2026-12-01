@@ -274,6 +274,41 @@ main { padding: 32px clamp(16px, 4vw, 48px) 64px; max-width: 1600px; outline: no
 .tabla td > strong { display: block; }
 .tabla td > .texto-suave { display: block; }
 .tabla tr.apagada { opacity: 0.55; }
+/* Pase de lista por día */
+.pase-lista > .texto-suave { margin: 0 0 14px; }
+.pase-fecha { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-end; margin-bottom: 12px; }
+.pase-fecha label { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: 0.92rem; }
+.pase-fecha input[type="date"] { min-height: 42px; border-radius: var(--r); border: 1px solid var(--linea-2); padding: 0 10px; font: inherit; }
+.pase-rapido { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.pase-dias { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.pase-dias button { border: 1px solid var(--linea-2); background: var(--blanco); border-radius: 99px; padding: 4px 12px; font: inherit; font-size: 0.85rem; cursor: pointer; }
+.pase-dias button.activo { border-color: var(--verde); background: var(--verde-claro); font-weight: 700; }
+.pase-dias small { color: var(--tinta-3); margin-left: 4px; }
+.pase-alumnos { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pase-alumnos li { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--linea); border-radius: var(--r); background: var(--blanco); }
+.pase-alumnos li > div:first-child { display: flex; flex-direction: column; min-width: 0; }
+.pase-opciones { flex: 0 1 260px; }
+.pase-opciones button { flex: 1 1 100px; min-height: 40px; }
+.pase-opciones button.activo.falta { border-color: var(--rojo); background: var(--rojo-claro); color: var(--rojo); box-shadow: 0 0 0 1px var(--rojo) inset; }
+/* Constancia de crédito */
+.constancia-acciones { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 8px 0 20px; }
+.constancia { background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--r); padding: clamp(24px, 5vw, 56px); max-width: 760px; color: #000; }
+.constancia-cabeza { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 12px; margin-bottom: 28px; }
+.constancia-inst { margin: 0; font-weight: 700; line-height: 1.35; }
+.constancia-folio { margin: 0; font-weight: 700; white-space: nowrap; }
+.constancia h1 { font-size: clamp(1.3rem, 3vw, 1.7rem); text-align: center; margin: 0 0 24px; }
+.constancia-texto { font-size: 1.05rem; line-height: 1.7; text-align: justify; }
+.constancia-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 24px; margin: 24px 0; }
+.constancia-datos div { border-bottom: 1px solid var(--linea-2); padding-bottom: 6px; }
+.constancia-datos dt { font-size: 0.8rem; color: var(--tinta-2); }
+.constancia-datos dd { margin: 2px 0 0; font-weight: 700; }
+.constancia-nota { display: flex; gap: 8px; align-items: flex-start; font-size: 0.85rem; color: var(--tinta-2); margin-top: 28px; }
+@media print {
+  body { background: #fff; }
+  .lateral, .barra-movil, .no-imprimir, .avisos, .saltar { display: none !important; }
+  .marco, main { display: block !important; padding: 0 !important; margin: 0 !important; max-width: none !important; }
+  .constancia { border: 0; padding: 0; max-width: none; }
+}
 /* Títulos de columna que ordenan la tabla (clic: A→Z, otro clic: Z→A) — SCRUM-73 */
 .th-orden { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-transform: inherit; letter-spacing: inherit; }
 .th-orden:hover { color: var(--tinta); }

@@ -99,6 +99,11 @@ export function MisInscripciones() {
                 <Enlace a={`/actividades/${i.id_actividad}/materiales`} className="btn btn-secundario">
                   <Icono nombre="materiales" tam={18} /><span>Materiales</span>
                 </Enlace>
+                {i.estatus_credito === "Acreditado" && (
+                  <Enlace a={`/constancia/${i.id_inscripcion}`} className="btn btn-principal">
+                    <Icono nombre="descargar" tam={18} /><span>Descargar constancia</span>
+                  </Enlace>
+                )}
                 {i.puede_darse_de_baja && (
                   <Boton variante="fantasma" className="btn-baja" icono="cerrar" onClick={() => setBaja(i)}>Darme de baja</Boton>
                 )}

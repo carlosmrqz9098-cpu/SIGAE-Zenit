@@ -3,7 +3,9 @@
 La inscripción la hace la función `sigae.inscribir`, que bloquea la fila de la
 actividad (FOR UPDATE): dos alumnos nunca se llevan el mismo último lugar.
 """
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
+
+from app.core import correo
 
 from app.core.database import conexion_usuario
 from app.core.seguridad import ALUMNO, UsuarioActual, get_usuario_actual, olvidar_usuario, requiere_rol
@@ -26,15 +28,40 @@ def mis_inscripciones(usuario: UsuarioActual = Depends(requiere_rol(ALUMNO))):
 
 
 @router.post("/actividades/{id_actividad}/inscripcion", status_code=201, summary="Inscribirme a una actividad")
-def inscribir(id_actividad: int, usuario: UsuarioActual = Depends(requiere_rol(ALUMNO))):
+def inscribir(id_actividad: int, tareas: BackgroundTasks, usuario: UsuarioActual = Depends(requiere_rol(ALUMNO))):
     with conexion_usuario(usuario.id_auth) as conn:
-        return conn.execute("select * from sigae.inscribir(%s)", (id_actividad,)).fetchone()
+        resultado = conn.execute("select * from sigae.inscribir(%s)", (id_actividad,)).fetchone()
+        act = conn.execute(
+            """select a.nombre, a.dias, to_char(a.hora_inicio, 'HH24:MI') as inicio,
+                      to_char(a.hora_fin, 'HH24:MI') as fin, au.nombre as aula
+                 from sigae.actividad a join sigae.aula au on au.id_aula = a.id_aula
+                where a.id_actividad = %s""",
+            (id_actividad,),
+        ).fetchone()
+    if act:
+        tareas.add_task(correo.aviso_inscripcion, usuario.correo, usuario.nombre, act["nombre"],
+                        f"{act['dias']} de {act['inicio']} a {act['fin']}", act["aula"])
+    return resultado
 
 
 @router.delete("/inscripciones/{id_inscripcion}", summary="Darme de baja de una actividad")
-def cancelar(id_inscripcion: int, usuario: UsuarioActual = Depends(requiere_rol(ALUMNO))):
+def cancelar(id_inscripcion: int, tareas: BackgroundTasks, usuario: UsuarioActual = Depends(requiere_rol(ALUMNO))):
     with conexion_usuario(usuario.id_auth) as conn:
-        return conn.execute("select * from sigae.cancelar_inscripcion(%s)", (id_inscripcion,)).fetchone()
+        act = conn.execute(
+            """select a.nombre from sigae.inscripcion i join sigae.actividad a on a.id_actividad = i.id_actividad
+                where i.id_inscripcion = %s""",
+            (id_inscripcion,),
+        ).fetchone()
+        resultado = conn.execute("select * from sigae.cancelar_inscripcion(%s)", (id_inscripcion,)).fetchone()
+    if act:
+        tareas.add_task(correo.aviso_baja, usuario.correo, usuario.nombre, act["nombre"])
+    return resultado
+
+
+@router.get("/inscripciones/{id_inscripcion}/constancia", summary="Datos de mi constancia de crédito acreditado")
+def constancia(id_inscripcion: int, usuario: UsuarioActual = Depends(requiere_rol(ALUMNO))):
+    with conexion_usuario(usuario.id_auth) as conn:
+        return conn.execute("select * from sigae.mi_constancia(%s)", (id_inscripcion,)).fetchone()
 
 
 @router.put("/mi-sexo", status_code=204, summary="Indicar si soy hombre o mujer (una sola vez)")
