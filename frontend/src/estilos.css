@@ -600,3 +600,20 @@ main > .ficha, main > .importante { margin-bottom: 20px; }
   .archivo-datos { flex-basis: calc(100% - 64px); }
   .archivo-datos strong { white-space: normal; overflow-wrap: anywhere; }
 }
+
+/* ------------------------------------------------------------- docente: pulido de Mis grupos y Grupo (SCRUM-77) */
+/* El ejemplo "Ej. 20" se cortaba porque las flechas del número se comen el espacio */
+.calc-clases input { width: 96px; }
+.mis-grupos-resumen { margin: -12px 0 16px; }
+/* En celulares chicos (320–360 px) las tarjetas de 320 px se salían de la pantalla */
+.tarjetas { grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); }
+@media (max-width: 600px) {
+  .tarjeta-act-pie .btn { flex: 1 1 100%; justify-content: center; }
+  /* Lista del grupo: cada alumno es una ficha; los controles usan todo el ancho y nada se corta */
+  .bloque-cabeza > .btn { flex: 1 1 100%; justify-content: center; }
+  .barra-grupo .btn { flex: 1 1 100%; justify-content: center; }
+  .calc-clases label { flex-wrap: wrap; }
+  .tabla-captura .asist-rapida button { flex: 1 1 calc(33% - 8px); }
+  .tabla-captura .estado-credito { max-width: 100%; }
+  .tabla-captura td { min-width: 0; overflow-wrap: anywhere; }
+}

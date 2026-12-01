@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { TiraDias } from "../components/Horario";
+import { Icono } from "../components/Icono";
 import { Boton, CajaError, Cargando, DirigidaInsignia, Encabezado, EstadoCredito, Importante, Insignia, useAvisos, Vacio } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { fechaHora } from "../lib/formato";
@@ -28,6 +29,14 @@ interface Respuesta {
 }
 type Captura = { asistencia: string; evidencia: boolean };
 
+/**
+ * Si al alumno nunca lo han evaluado, la base manda 0 % de asistencia. Eso se veía igual que
+ * "capturado en 0" (botón 0 en rojo). Mientras siga sin evaluar, el campo se muestra vacío.
+ */
+const sinCaptura = (a: Alumno) => !a.fecha_evaluacion && (a.estatus_credito === null || a.estatus_credito === "Pendiente");
+const asistenciaInicial = (a: Alumno) =>
+  a.porcentaje_asistencia === null || sinCaptura(a) ? "" : String(Number(a.porcentaje_asistencia));
+
 export function Grupo({ params }: { params: Record<string, string> }) {
   const id = Number(params.id);
   const { usuario } = useSesion();
@@ -44,7 +53,7 @@ export function Grupo({ params }: { params: Record<string, string> }) {
     const inicial: Record<number, Captura> = {};
     datos.lista.forEach((a) => {
       inicial[a.id_inscripcion] = {
-        asistencia: a.porcentaje_asistencia === null ? "" : String(Number(a.porcentaje_asistencia)),
+        asistencia: asistenciaInicial(a),
         evidencia: !!a.evidencia_cumplida,
       };
     });
@@ -57,7 +66,7 @@ export function Grupo({ params }: { params: Record<string, string> }) {
   const cambios = editables.filter((a) => {
     const c = captura[a.id_inscripcion];
     if (!c) return false;
-    const antes = a.porcentaje_asistencia === null ? "" : String(Number(a.porcentaje_asistencia));
+    const antes = asistenciaInicial(a);
     return c.asistencia !== antes || c.evidencia !== !!a.evidencia_cumplida;
   });
 
@@ -145,7 +154,7 @@ export function Grupo({ params }: { params: Record<string, string> }) {
 
   return (
     <>
-      <Enlace a={volver} className="regresar">← {volver === "/grupos" ? "Mis grupos" : "Actividades"}</Enlace>
+      <Enlace a={volver} className="regresar"><Icono nombre="atras" tam={16} /> Regresar a {volver === "/grupos" ? "Mis grupos" : "Actividades"}</Enlace>
       {cargando && !datos && <Cargando />}
       {error && <CajaError mensaje={error} reintentar={recargar} />}
       {datos && (
@@ -211,7 +220,7 @@ export function Grupo({ params }: { params: Record<string, string> }) {
                             <div className="asist">
                               <div className="asist-fila">
                                 <input className={`num ${errores[a.id_inscripcion] ? "con-error" : ""}`} type="number" min={0} max={100} step={1}
-                                  inputMode="numeric" disabled={cancelada || !c} value={c?.asistencia ?? ""}
+                                  inputMode="numeric" disabled={cancelada || !c} value={c?.asistencia ?? ""} placeholder="—"
                                   aria-label={`Asistencia de ${a.nombre}`}
                                   onChange={(e) => ponerPorcentaje(a.id_inscripcion, e.target.value)} />
                                 <span className="texto-suave">%</span>

@@ -1,0 +1,252 @@
+diff --git a/frontend/src/estilos.css b/frontend/src/estilos.css
+index 354bfcd..b2c0785 100644
+--- a/frontend/src/estilos.css
++++ b/frontend/src/estilos.css
+@@ -600,3 +600,20 @@ main > .ficha, main > .importante { margin-bottom: 20px; }
+   .archivo-datos { flex-basis: calc(100% - 64px); }
+   .archivo-datos strong { white-space: normal; overflow-wrap: anywhere; }
+ }
++
++/* ------------------------------------------------------------- docente: pulido de Mis grupos y Grupo (SCRUM-77) */
++/* El ejemplo "Ej. 20" se cortaba porque las flechas del número se comen el espacio */
++.calc-clases input { width: 96px; }
++.mis-grupos-resumen { margin: -12px 0 16px; }
++/* En celulares chicos (320–360 px) las tarjetas de 320 px se salían de la pantalla */
++.tarjetas { grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); }
++@media (max-width: 600px) {
++  .tarjeta-act-pie .btn { flex: 1 1 100%; justify-content: center; }
++  /* Lista del grupo: cada alumno es una ficha; los controles usan todo el ancho y nada se corta */
++  .bloque-cabeza > .btn { flex: 1 1 100%; justify-content: center; }
++  .barra-grupo .btn { flex: 1 1 100%; justify-content: center; }
++  .calc-clases label { flex-wrap: wrap; }
++  .tabla-captura .asist-rapida button { flex: 1 1 calc(33% - 8px); }
++  .tabla-captura .estado-credito { max-width: 100%; }
++  .tabla-captura td { min-width: 0; overflow-wrap: anywhere; }
++}
+diff --git a/frontend/src/pages/Grupo.tsx b/frontend/src/pages/Grupo.tsx
+index b6a003e..254b946 100644
+--- a/frontend/src/pages/Grupo.tsx
++++ b/frontend/src/pages/Grupo.tsx
+@@ -1,5 +1,6 @@
+ import { useEffect, useMemo, useState } from "react";
+ import { TiraDias } from "../components/Horario";
++import { Icono } from "../components/Icono";
+ import { Boton, CajaError, Cargando, DirigidaInsignia, Encabezado, EstadoCredito, Importante, Insignia, useAvisos, Vacio } from "../components/ui";
+ import { api, ApiError } from "../lib/api";
+ import { fechaHora } from "../lib/formato";
+@@ -28,6 +29,14 @@ interface Respuesta {
+ }
+ type Captura = { asistencia: string; evidencia: boolean };
+ 
++/**
++ * Si al alumno nunca lo han evaluado, la base manda 0 % de asistencia. Eso se veía igual que
++ * "capturado en 0" (botón 0 en rojo). Mientras siga sin evaluar, el campo se muestra vacío.
++ */
++const sinCaptura = (a: Alumno) => !a.fecha_evaluacion && (a.estatus_credito === null || a.estatus_credito === "Pendiente");
++const asistenciaInicial = (a: Alumno) =>
++  a.porcentaje_asistencia === null || sinCaptura(a) ? "" : String(Number(a.porcentaje_asistencia));
++
+ export function Grupo({ params }: { params: Record<string, string> }) {
+   const id = Number(params.id);
+   const { usuario } = useSesion();
+@@ -44,7 +53,7 @@ export function Grupo({ params }: { params: Record<string, string> }) {
+     const inicial: Record<number, Captura> = {};
+     datos.lista.forEach((a) => {
+       inicial[a.id_inscripcion] = {
+-        asistencia: a.porcentaje_asistencia === null ? "" : String(Number(a.porcentaje_asistencia)),
++        asistencia: asistenciaInicial(a),
+         evidencia: !!a.evidencia_cumplida,
+       };
+     });
+@@ -57,7 +66,7 @@ export function Grupo({ params }: { params: Record<string, string> }) {
+   const cambios = editables.filter((a) => {
+     const c = captura[a.id_inscripcion];
+     if (!c) return false;
+-    const antes = a.porcentaje_asistencia === null ? "" : String(Number(a.porcentaje_asistencia));
++    const antes = asistenciaInicial(a);
+     return c.asistencia !== antes || c.evidencia !== !!a.evidencia_cumplida;
+   });
+ 
+@@ -145,7 +154,7 @@ export function Grupo({ params }: { params: Record<string, string> }) {
+ 
+   return (
+     <>
+-      <Enlace a={volver} className="regresar">← {volver === "/grupos" ? "Mis grupos" : "Actividades"}</Enlace>
++      <Enlace a={volver} className="regresar"><Icono nombre="atras" tam={16} /> Regresar a {volver === "/grupos" ? "Mis grupos" : "Actividades"}</Enlace>
+       {cargando && !datos && <Cargando />}
+       {error && <CajaError mensaje={error} reintentar={recargar} />}
+       {datos && (
+@@ -211,7 +220,7 @@ export function Grupo({ params }: { params: Record<string, string> }) {
+                             <div className="asist">
+                               <div className="asist-fila">
+                                 <input className={`num ${errores[a.id_inscripcion] ? "con-error" : ""}`} type="number" min={0} max={100} step={1}
+-                                  inputMode="numeric" disabled={cancelada || !c} value={c?.asistencia ?? ""}
++                                  inputMode="numeric" disabled={cancelada || !c} value={c?.asistencia ?? ""} placeholder="—"
+                                   aria-label={`Asistencia de ${a.nombre}`}
+                                   onChange={(e) => ponerPorcentaje(a.id_inscripcion, e.target.value)} />
+                                 <span className="texto-suave">%</span>
+diff --git a/frontend/src/pages/Inicio.tsx b/frontend/src/pages/Inicio.tsx
+index b66cbbc..7ecaaef 100644
+--- a/frontend/src/pages/Inicio.tsx
++++ b/frontend/src/pages/Inicio.tsx
+@@ -100,9 +100,9 @@ export function Inicio() {
+           {datos.indicadores_docente && (
+             <>
+               <section className="cifras">
+-                <Cifra valor={datos.indicadores_docente.grupos} texto="grupos a mi cargo" />
+-                <Cifra valor={datos.indicadores_docente.alumnos} texto="alumnos inscritos" />
+-                <Cifra valor={datos.indicadores_docente.sin_captura} texto="alumnos sin captura" destacar />
++                <Cifra valor={datos.indicadores_docente.grupos} texto={datos.indicadores_docente.grupos === 1 ? "grupo a mi cargo" : "grupos a mi cargo"} />
++                <Cifra valor={datos.indicadores_docente.alumnos} texto={datos.indicadores_docente.alumnos === 1 ? "alumno inscrito" : "alumnos inscritos"} />
++                <Cifra valor={datos.indicadores_docente.sin_captura} texto={datos.indicadores_docente.sin_captura === 1 ? "alumno sin captura" : "alumnos sin captura"} destacar />
+               </section>
+               <section className="bloque">
+                 <div className="bloque-cabeza">
+diff --git a/frontend/src/pages/Materiales.tsx b/frontend/src/pages/Materiales.tsx
+index 5fab147..c08ddb8 100644
+--- a/frontend/src/pages/Materiales.tsx
++++ b/frontend/src/pages/Materiales.tsx
+@@ -27,6 +27,33 @@ const TIPOS: Record<string, string> = {
+   "image/png": "PNG",
+ };
+ 
++/** Algunas compus (sobre todo Windows) mandan el tipo vacío; entonces se decide por la extensión. */
++const POR_EXTENSION: Record<string, string> = {
++  pdf: "application/pdf",
++  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
++  jpg: "image/jpeg",
++  jpeg: "image/jpeg",
++  png: "image/png",
++};
++
++function tipoDe(archivo: File): string | null {
++  if (TIPOS[archivo.type]) return archivo.type;
++  const ext = archivo.name.split(".").pop()?.toLowerCase() ?? "";
++  return POR_EXTENSION[ext] ?? null;
++}
++
++/** Revisa el archivo antes de subirlo. Regresa el motivo si no se puede, o null si está bien. */
++function revisarArchivo(archivo: File, limite: number): string | null {
++  const ext = archivo.name.includes(".") ? archivo.name.split(".").pop()!.toLowerCase() : "";
++  if (ext === "doc") return "Es Word viejo (.doc). Guárdalo como .docx e inténtalo de nuevo.";
++  if (!tipoDe(archivo)) return `Formato no permitido${ext ? ` (.${ext})` : ""}. Solo PDF, Word (.docx), JPG y PNG.`;
++  if (archivo.size === 0) return "El archivo está vacío.";
++  if (archivo.size > limite) return `Pesa ${tamano(archivo.size)} y el máximo es ${tamano(limite)}.`;
++  return null;
++}
++
++type EnCola = { nombre: string; estado: "esperando" | "subiendo" | "listo" | "error"; msg?: string };
++
+ export function SeccionMateriales({ idActividad, compacta }: { idActividad: number; compacta?: boolean }) {
+   const { datos, error, cargando, recargar } = useCarga<Respuesta>(`/api/actividades/${idActividad}/materiales`);
+   const [subiendo, setSubiendo] = useState(false);
+@@ -35,43 +62,59 @@ export function SeccionMateriales({ idActividad, compacta }: { idActividad: numb
+   const entrada = useRef<HTMLInputElement>(null);
+   const avisar = useAvisos();
+ 
+-  const [cola, setCola] = useState<{ nombre: string; estado: "esperando" | "subiendo" | "listo" | "error"; msg?: string }[]>([]);
++  const [cola, setCola] = useState<EnCola[]>([]);
+ 
+   async function subirUno(archivo: File) {
+-    if (!datos) return;
+-    if (!TIPOS[archivo.type]) throw new Error("Formato no permitido. Solo PDF, Word (.docx), JPG y PNG.");
+-    if (archivo.size > datos.limite_bytes) throw new Error(`Pesa ${tamano(archivo.size)}. El máximo es ${tamano(datos.limite_bytes)}.`);
++    const tipo = tipoDe(archivo)!;  // ya se revisó en elegir()
+     const prep = await api<{ ruta: string; url_subida: string }>(`/api/actividades/${idActividad}/materiales/subida`, {
+-      method: "POST", body: { nombre: archivo.name, tipo_mime: archivo.type, tamano_bytes: archivo.size },
++      method: "POST", body: { nombre: archivo.name, tipo_mime: tipo, tamano_bytes: archivo.size },
+     });
+     await subirArchivo(prep.url_subida, archivo);
+     await api(`/api/actividades/${idActividad}/materiales`, {
+-      method: "POST", body: { ruta: prep.ruta, nombre: archivo.name, tipo_mime: archivo.type },
++      method: "POST", body: { ruta: prep.ruta, nombre: archivo.name, tipo_mime: tipo },
+     });
+   }
+ 
+-  /** Se pueden elegir varios archivos a la vez; se suben uno por uno y se ve cómo va cada uno. */
++  /**
++   * Se pueden elegir varios archivos a la vez. Primero se revisan todos (tipo y tamaño) sin
++   * tocar el servidor; los que no se permiten se marcan en rojo con el motivo y no se suben.
++   * Los demás se suben uno por uno y se ve cómo va cada uno.
++   */
+   async function elegir(e: ChangeEvent<HTMLInputElement>) {
+     const archivos = Array.from(e.target.files ?? []);
+     e.target.value = "";
+     if (!archivos.length || !datos) return;
+-    setCola(archivos.map((a) => ({ nombre: a.name, estado: "esperando" })));
++
++    const revision = archivos.map((a) => revisarArchivo(a, datos.limite_bytes));
++    const rechazados = revision.filter(Boolean).length;
++    setCola(archivos.map((a, i) => (revision[i] ? { nombre: a.name, estado: "error", msg: revision[i]! } : { nombre: a.name, estado: "esperando" })));
++
++    if (rechazados === archivos.length) {
++      avisar(archivos.length === 1 ? `No se subió ${archivos[0].name}: ${revision[0]}` : "Ninguno de los archivos se puede subir. Revisa los motivos marcados en rojo.", "error");
++      return;
++    }
++
+     setSubiendo(true);
+     let bien = 0;
++    let fallaron = 0;
+     for (let k = 0; k < archivos.length; k++) {
++      if (revision[k]) continue;
+       setCola((c) => c.map((x, i) => (i === k ? { ...x, estado: "subiendo" } : x)));
+       try {
+         await subirUno(archivos[k]);
+         bien++;
+         setCola((c) => c.map((x, i) => (i === k ? { ...x, estado: "listo" } : x)));
+       } catch (err) {
+-        const msg = err instanceof ApiError || err instanceof Error ? err.message : "No se pudo subir";
++        fallaron++;
++        const msg = err instanceof ApiError || err instanceof Error ? err.message : "No se pudo subir. Intenta de nuevo.";
+         setCola((c) => c.map((x, i) => (i === k ? { ...x, estado: "error", msg } : x)));
+       }
+     }
+     setSubiendo(false);
+-    const mal = archivos.length - bien;
++
++    const mal = rechazados + fallaron;
+     if (mal === 0) avisar(bien === 1 ? `Se subió ${archivos[0].name}` : `Se subieron ${bien} archivos`);
++    else if (bien === 0) avisar(archivos.length === 1 ? `No se pudo subir ${archivos[0].name}. Intenta de nuevo.` : "No se pudo subir ningún archivo. Revisa los marcados en rojo.", "error");
+     else avisar(`Se subieron ${bien} de ${archivos.length}. Revisa los marcados en rojo.`, "error");
+     if (bien) recargar();
+   }
+@@ -105,7 +148,8 @@ export function SeccionMateriales({ idActividad, compacta }: { idActividad: numb
+       avisar(`Se eliminó ${borrar.nombre_original}`);
+       recargar();
+     } catch (err) {
+-      avisar((err as ApiError).message, "error");
++      const msg = err instanceof Error ? err.message : "Intenta de nuevo.";
++      avisar(`No se pudo eliminar ${borrar.nombre_original}. ${msg}`, "error");
+     } finally {
+       setBorrando(false);
+       setBorrar(null);
+@@ -176,7 +220,7 @@ export function SeccionMateriales({ idActividad, compacta }: { idActividad: numb
+       )}
+       <Confirmar abierto={!!borrar} titulo="Eliminar material" peligro accion="Sí, eliminar" cargando={borrando}
+         alCerrar={() => setBorrar(null)} alConfirmar={eliminar}
+-        texto={borrar && <p>Se eliminará <strong>{borrar.nombre_original}</strong> y ya no se podrá descargar.</p>} />
++        texto={borrar && <p>¿Seguro que quieres eliminar <strong>{borrar.nombre_original}</strong>? Tus alumnos ya no lo podrán ver ni descargar, y no se puede deshacer.</p>} />
+     </section>
+   );
+ }
+diff --git a/frontend/src/pages/MisGrupos.tsx b/frontend/src/pages/MisGrupos.tsx
+index aaab619..92c727a 100644
+--- a/frontend/src/pages/MisGrupos.tsx
++++ b/frontend/src/pages/MisGrupos.tsx
+@@ -11,7 +11,15 @@ export function MisGrupos() {
+       <Encabezado titulo="Mis grupos" texto="Actividades de las que eres responsable. Entra a cada una para capturar asistencia y evidencia." />
+       {cargando && !datos && <Cargando />}
+       {error && <CajaError mensaje={error} reintentar={recargar} />}
+-      {datos && datos.length === 0 && <Vacio titulo="No tienes grupos asignados" texto="Cuando Servicios Extra-Escolares te asigne una actividad, aparecerá aquí." />}
++      {datos && datos.length === 0 && (
++        <Vacio titulo="Todavía no tienes grupos asignados"
++          texto="Cuando Servicios Extra-Escolares te asigne una actividad, aparecerá aquí con sus inscritos y su cupo. Si crees que ya deberías tener una, pregunta en Servicios Extra-Escolares." />
++      )}
++      {datos && datos.length > 0 && (
++        <p className="texto-suave mis-grupos-resumen">
++          {datos.length === 1 ? "1 grupo" : `${datos.length} grupos`} · {datos.reduce((t, g) => t + g.inscritos, 0)} de {datos.reduce((t, g) => t + g.cupo_maximo, 0)} lugares ocupados en total
++        </p>
++      )}
+       <div className="tarjetas">
+         {datos?.map((g) => (
+           <article key={g.id_actividad} className="tarjeta-act">

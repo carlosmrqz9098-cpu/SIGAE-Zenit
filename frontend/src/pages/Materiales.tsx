@@ -27,6 +27,33 @@ const TIPOS: Record<string, string> = {
   "image/png": "PNG",
 };
 
+/** Algunas compus (sobre todo Windows) mandan el tipo vacío; entonces se decide por la extensión. */
+const POR_EXTENSION: Record<string, string> = {
+  pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+};
+
+function tipoDe(archivo: File): string | null {
+  if (TIPOS[archivo.type]) return archivo.type;
+  const ext = archivo.name.split(".").pop()?.toLowerCase() ?? "";
+  return POR_EXTENSION[ext] ?? null;
+}
+
+/** Revisa el archivo antes de subirlo. Regresa el motivo si no se puede, o null si está bien. */
+function revisarArchivo(archivo: File, limite: number): string | null {
+  const ext = archivo.name.includes(".") ? archivo.name.split(".").pop()!.toLowerCase() : "";
+  if (ext === "doc") return "Es Word viejo (.doc). Guárdalo como .docx e inténtalo de nuevo.";
+  if (!tipoDe(archivo)) return `Formato no permitido${ext ? ` (.${ext})` : ""}. Solo PDF, Word (.docx), JPG y PNG.`;
+  if (archivo.size === 0) return "El archivo está vacío.";
+  if (archivo.size > limite) return `Pesa ${tamano(archivo.size)} y el máximo es ${tamano(limite)}.`;
+  return null;
+}
+
+type EnCola = { nombre: string; estado: "esperando" | "subiendo" | "listo" | "error"; msg?: string };
+
 export function SeccionMateriales({ idActividad, compacta }: { idActividad: number; compacta?: boolean }) {
   const { datos, error, cargando, recargar } = useCarga<Respuesta>(`/api/actividades/${idActividad}/materiales`);
   const [subiendo, setSubiendo] = useState(false);
@@ -35,43 +62,59 @@ export function SeccionMateriales({ idActividad, compacta }: { idActividad: numb
   const entrada = useRef<HTMLInputElement>(null);
   const avisar = useAvisos();
 
-  const [cola, setCola] = useState<{ nombre: string; estado: "esperando" | "subiendo" | "listo" | "error"; msg?: string }[]>([]);
+  const [cola, setCola] = useState<EnCola[]>([]);
 
   async function subirUno(archivo: File) {
-    if (!datos) return;
-    if (!TIPOS[archivo.type]) throw new Error("Formato no permitido. Solo PDF, Word (.docx), JPG y PNG.");
-    if (archivo.size > datos.limite_bytes) throw new Error(`Pesa ${tamano(archivo.size)}. El máximo es ${tamano(datos.limite_bytes)}.`);
+    const tipo = tipoDe(archivo)!;  // ya se revisó en elegir()
     const prep = await api<{ ruta: string; url_subida: string }>(`/api/actividades/${idActividad}/materiales/subida`, {
-      method: "POST", body: { nombre: archivo.name, tipo_mime: archivo.type, tamano_bytes: archivo.size },
+      method: "POST", body: { nombre: archivo.name, tipo_mime: tipo, tamano_bytes: archivo.size },
     });
     await subirArchivo(prep.url_subida, archivo);
     await api(`/api/actividades/${idActividad}/materiales`, {
-      method: "POST", body: { ruta: prep.ruta, nombre: archivo.name, tipo_mime: archivo.type },
+      method: "POST", body: { ruta: prep.ruta, nombre: archivo.name, tipo_mime: tipo },
     });
   }
 
-  /** Se pueden elegir varios archivos a la vez; se suben uno por uno y se ve cómo va cada uno. */
+  /**
+   * Se pueden elegir varios archivos a la vez. Primero se revisan todos (tipo y tamaño) sin
+   * tocar el servidor; los que no se permiten se marcan en rojo con el motivo y no se suben.
+   * Los demás se suben uno por uno y se ve cómo va cada uno.
+   */
   async function elegir(e: ChangeEvent<HTMLInputElement>) {
     const archivos = Array.from(e.target.files ?? []);
     e.target.value = "";
     if (!archivos.length || !datos) return;
-    setCola(archivos.map((a) => ({ nombre: a.name, estado: "esperando" })));
+
+    const revision = archivos.map((a) => revisarArchivo(a, datos.limite_bytes));
+    const rechazados = revision.filter(Boolean).length;
+    setCola(archivos.map((a, i) => (revision[i] ? { nombre: a.name, estado: "error", msg: revision[i]! } : { nombre: a.name, estado: "esperando" })));
+
+    if (rechazados === archivos.length) {
+      avisar(archivos.length === 1 ? `No se subió ${archivos[0].name}: ${revision[0]}` : "Ninguno de los archivos se puede subir. Revisa los motivos marcados en rojo.", "error");
+      return;
+    }
+
     setSubiendo(true);
     let bien = 0;
+    let fallaron = 0;
     for (let k = 0; k < archivos.length; k++) {
+      if (revision[k]) continue;
       setCola((c) => c.map((x, i) => (i === k ? { ...x, estado: "subiendo" } : x)));
       try {
         await subirUno(archivos[k]);
         bien++;
         setCola((c) => c.map((x, i) => (i === k ? { ...x, estado: "listo" } : x)));
       } catch (err) {
-        const msg = err instanceof ApiError || err instanceof Error ? err.message : "No se pudo subir";
+        fallaron++;
+        const msg = err instanceof ApiError || err instanceof Error ? err.message : "No se pudo subir. Intenta de nuevo.";
         setCola((c) => c.map((x, i) => (i === k ? { ...x, estado: "error", msg } : x)));
       }
     }
     setSubiendo(false);
-    const mal = archivos.length - bien;
+
+    const mal = rechazados + fallaron;
     if (mal === 0) avisar(bien === 1 ? `Se subió ${archivos[0].name}` : `Se subieron ${bien} archivos`);
+    else if (bien === 0) avisar(archivos.length === 1 ? `No se pudo subir ${archivos[0].name}. Intenta de nuevo.` : "No se pudo subir ningún archivo. Revisa los marcados en rojo.", "error");
     else avisar(`Se subieron ${bien} de ${archivos.length}. Revisa los marcados en rojo.`, "error");
     if (bien) recargar();
   }
@@ -105,7 +148,8 @@ export function SeccionMateriales({ idActividad, compacta }: { idActividad: numb
       avisar(`Se eliminó ${borrar.nombre_original}`);
       recargar();
     } catch (err) {
-      avisar((err as ApiError).message, "error");
+      const msg = err instanceof Error ? err.message : "Intenta de nuevo.";
+      avisar(`No se pudo eliminar ${borrar.nombre_original}. ${msg}`, "error");
     } finally {
       setBorrando(false);
       setBorrar(null);
@@ -176,7 +220,7 @@ export function SeccionMateriales({ idActividad, compacta }: { idActividad: numb
       )}
       <Confirmar abierto={!!borrar} titulo="Eliminar material" peligro accion="Sí, eliminar" cargando={borrando}
         alCerrar={() => setBorrar(null)} alConfirmar={eliminar}
-        texto={borrar && <p>Se eliminará <strong>{borrar.nombre_original}</strong> y ya no se podrá descargar.</p>} />
+        texto={borrar && <p>¿Seguro que quieres eliminar <strong>{borrar.nombre_original}</strong>? Tus alumnos ya no lo podrán ver ni descargar, y no se puede deshacer.</p>} />
     </section>
   );
 }

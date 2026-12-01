@@ -11,7 +11,15 @@ export function MisGrupos() {
       <Encabezado titulo="Mis grupos" texto="Actividades de las que eres responsable. Entra a cada una para capturar asistencia y evidencia." />
       {cargando && !datos && <Cargando />}
       {error && <CajaError mensaje={error} reintentar={recargar} />}
-      {datos && datos.length === 0 && <Vacio titulo="No tienes grupos asignados" texto="Cuando Servicios Extra-Escolares te asigne una actividad, aparecerá aquí." />}
+      {datos && datos.length === 0 && (
+        <Vacio titulo="Todavía no tienes grupos asignados"
+          texto="Cuando Servicios Extra-Escolares te asigne una actividad, aparecerá aquí con sus inscritos y su cupo. Si crees que ya deberías tener una, pregunta en Servicios Extra-Escolares." />
+      )}
+      {datos && datos.length > 0 && (
+        <p className="texto-suave mis-grupos-resumen">
+          {datos.length === 1 ? "1 grupo" : `${datos.length} grupos`} · {datos.reduce((t, g) => t + g.inscritos, 0)} de {datos.reduce((t, g) => t + g.cupo_maximo, 0)} lugares ocupados en total
+        </p>
+      )}
       <div className="tarjetas">
         {datos?.map((g) => (
           <article key={g.id_actividad} className="tarjeta-act">

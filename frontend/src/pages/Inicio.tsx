@@ -100,9 +100,9 @@ export function Inicio() {
           {datos.indicadores_docente && (
             <>
               <section className="cifras">
-                <Cifra valor={datos.indicadores_docente.grupos} texto="grupos a mi cargo" />
-                <Cifra valor={datos.indicadores_docente.alumnos} texto="alumnos inscritos" />
-                <Cifra valor={datos.indicadores_docente.sin_captura} texto="alumnos sin captura" destacar />
+                <Cifra valor={datos.indicadores_docente.grupos} texto={datos.indicadores_docente.grupos === 1 ? "grupo a mi cargo" : "grupos a mi cargo"} />
+                <Cifra valor={datos.indicadores_docente.alumnos} texto={datos.indicadores_docente.alumnos === 1 ? "alumno inscrito" : "alumnos inscritos"} />
+                <Cifra valor={datos.indicadores_docente.sin_captura} texto={datos.indicadores_docente.sin_captura === 1 ? "alumno sin captura" : "alumnos sin captura"} destacar />
               </section>
               <section className="bloque">
                 <div className="bloque-cabeza">
