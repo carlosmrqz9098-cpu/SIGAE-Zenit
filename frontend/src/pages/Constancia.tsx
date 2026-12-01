@@ -1,6 +1,5 @@
 import { Icono } from "../components/Icono";
 import { Boton, CajaError, Cargando } from "../components/ui";
-import { Enlace } from "../lib/router";
 import { useCarga } from "../lib/useCarga";
 
 interface DatosConstancia {
@@ -23,9 +22,6 @@ export function Constancia({ params }: { params: Record<string, string> }) {
 
   return (
     <>
-      <div className="no-imprimir">
-        <Enlace a="/mis-inscripciones" className="regresar">← Mis inscripciones</Enlace>
-      </div>
       {cargando && !datos && <Cargando texto="Preparando tu constancia…" />}
       {error && <CajaError mensaje={error} reintentar={recargar} />}
       {datos && (

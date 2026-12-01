@@ -305,7 +305,7 @@ main { padding: 32px clamp(16px, 4vw, 48px) 64px; max-width: 1600px; outline: no
 .constancia-nota { display: flex; gap: 8px; align-items: flex-start; font-size: 0.85rem; color: var(--tinta-2); margin-top: 28px; }
 @media print {
   body { background: #fff; }
-  .lateral, .barra-movil, .no-imprimir, .avisos, .saltar { display: none !important; }
+  .lateral, .barra-movil, .no-imprimir, .avisos, .saltar, .regresar { display: none !important; }
   .marco, main { display: block !important; padding: 0 !important; margin: 0 !important; max-width: none !important; }
   .constancia { border: 0; padding: 0; max-width: none; }
 }
