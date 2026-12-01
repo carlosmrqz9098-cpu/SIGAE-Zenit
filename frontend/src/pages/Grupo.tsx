@@ -8,6 +8,7 @@ import { Enlace } from "../lib/router";
 import { useSesion } from "../lib/sesion";
 import { useCarga } from "../lib/useCarga";
 import { SeccionMateriales } from "./Materiales";
+import { PaseLista } from "../components/PaseLista";
 
 interface Alumno {
   id_inscripcion: number;
@@ -196,6 +197,10 @@ export function Grupo({ params }: { params: Record<string, string> }) {
           <Importante titulo="Cómo se acredita">
             Necesita <strong>{datos.actividad.asistencia_minima ?? "80"}% de asistencia</strong> y la <strong>evidencia entregada</strong>. Tú capturas los datos y das clic en Guardar; el sistema decide solo si queda <strong>Acreditado</strong> o <strong>No acreditado</strong>.
           </Importante>
+
+          {(datos.actividad.estado === "Activa" || datos.actividad.estado === "Llena") && editables.some((a) => a.estado_inscripcion === "Activa") && (
+            <PaseLista idActividad={id} alGuardar={recargar} />
+          )}
 
           <section className="bloque">
             <div className="bloque-cabeza">

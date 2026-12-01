@@ -6,9 +6,10 @@ Permisos (se revisan aquí Y en la base de datos con RLS):
   - Personal: actividades (crear, editar, estado) y consulta de usuarios,
     periodos y aulas.
 """
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
 
 from app.core import supabase
+from app.core import correo
 from app.core.database import conexion_sistema, conexion_usuario
 from app.core.errores import ErrorSIGAE
 from app.core.seguridad import ADMIN, PERSONAL, UsuarioActual, requiere_rol
@@ -224,14 +225,19 @@ def crear_usuario(body: UsuarioNuevo, u: UsuarioActual = Depends(solo_admin)):
 
 
 @router.put("/usuarios/{id_usuario}", summary="Modificar usuario, rol o activar/desactivar")
-def editar_usuario(id_usuario: int, body: UsuarioCambios, u: UsuarioActual = Depends(solo_admin)):
+def editar_usuario(id_usuario: int, body: UsuarioCambios, tareas: BackgroundTasks, u: UsuarioActual = Depends(solo_admin)):
     with conexion_usuario(u.id_auth) as conn:
-        return _uno_o_404(conn.execute(
+        antes = conn.execute("select activo, correo, nombre from sigae.usuario where id_usuario = %s", (id_usuario,)).fetchone()
+        fila = _uno_o_404(conn.execute(
             """update sigae.usuario set nombre = %s, rol = %s::sigae.rol_usuario, matricula = %s,
                       sexo = case when %s::sigae.rol_usuario = 'Alumno' then %s else null end, activo = %s
                 where id_usuario = %s returning id_usuario""",
             (body.nombre, body.rol, body.matricula, body.rol, body.sexo, body.activo, id_usuario),
         ).fetchone(), "El usuario")
+    # Al aceptar (o reactivar) una cuenta de alumno, se le avisa por correo
+    if antes and not antes["activo"] and body.activo and body.rol == "Alumno":
+        tareas.add_task(correo.aviso_cuenta_aceptada, antes["correo"], body.nombre)
+    return fila
 
 
 @router.put("/usuarios/{id_usuario}/contrasena", status_code=204, summary="Asignar nueva contraseña")

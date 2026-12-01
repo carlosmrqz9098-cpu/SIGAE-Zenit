@@ -13,6 +13,13 @@ class Settings(BaseSettings):
     database_url: str
     cors_origins: str = "http://localhost:5173"
     storage_bucket: str = "materiales"
+    # Avisos por correo (Gmail): si faltan usuario o contraseña, no se mandan
+    smtp_host: str = "smtp.gmail.com"
+    smtp_puerto: int = 465
+    smtp_usuario: str = ""
+    smtp_contrasena: str = ""
+    smtp_remitente: str = ""
+    url_app: str = "https://sigae-itp.vercel.app"
 
     @property
     def lista_cors(self) -> list[str]:

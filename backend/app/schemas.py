@@ -1,5 +1,5 @@
 """Formatos de los datos que recibe la API (validación de entrada)."""
-from datetime import datetime, time
+from datetime import date, datetime, time
 from typing import Literal
 
 import re
@@ -132,6 +132,16 @@ class Captura(_Base):
 
 class CapturaLote(_Base):
     capturas: list[Captura] = Field(min_length=1, max_length=500)
+
+
+class Presencia(_Base):
+    id_inscripcion: int
+    presente: bool
+
+
+class PaseDeLista(_Base):
+    fecha: date
+    lista: list[Presencia] = Field(min_length=1, max_length=500)
 
 
 # ------------------------------------------------------------ materiales
