@@ -13,6 +13,27 @@ interface Ctx {
 
 const SesionCtx = createContext<Ctx>(null as unknown as Ctx);
 
+/** Tiempo sin usar la app después del cual se cierra la sesión (RNF-006). */
+export const LIMITE_INACTIVIDAD_MS = 30 * 60 * 1000; // 30 minutos
+const CLAVE_ACTIVIDAD = "sigae.ultimaActividad";
+const EVENTOS_ACTIVIDAD = ["pointerdown", "keydown", "scroll", "touchstart", "mousemove"] as const;
+
+function leerUltimaActividad(): number {
+  try {
+    return Number(localStorage.getItem(CLAVE_ACTIVIDAD)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function marcarActividad() {
+  try {
+    localStorage.setItem(CLAVE_ACTIVIDAD, String(Date.now()));
+  } catch {
+    /* sin almacenamiento: solo se pierde el aviso entre pestañas */
+  }
+}
+
 export function ProveedorSesion({ children }: { children: ReactNode }) {
   const [usuario, setUsuario] = useState<Usuario | null>(null);
   const [cargando, setCargando] = useState(true);
@@ -40,6 +61,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       sinSesion: true,
     });
     guardarSesion(r.sesion);
+    marcarActividad();
     setAviso(null);
     setUsuario(r.usuario);
   }, []);
@@ -51,8 +73,43 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       /* aunque falle, se borra la sesión local */
     }
     guardarSesion(null);
+    try {
+      localStorage.removeItem(CLAVE_ACTIVIDAD);
+    } catch {
+      /* nada que borrar */
+    }
     setUsuario(null);
   }, []);
+
+  // Cierre de sesión por inactividad. La última actividad se guarda en el
+  // navegador para que todas las pestañas abiertas de SIGAE la compartan.
+  useEffect(() => {
+    if (!usuario) return;
+    if (!leerUltimaActividad()) marcarActividad();
+    let ultimaEscritura = 0;
+    const alUsar = () => {
+      const ahora = Date.now();
+      if (ahora - ultimaEscritura > 15_000) {
+        ultimaEscritura = ahora;
+        marcarActividad();
+      }
+    };
+    const revisar = () => {
+      if (Date.now() - leerUltimaActividad() >= LIMITE_INACTIVIDAD_MS) {
+        setAviso("Tu sesión se cerró por inactividad. Vuelve a iniciar sesión.");
+        void salir();
+      }
+    };
+    EVENTOS_ACTIVIDAD.forEach((e) => window.addEventListener(e, alUsar, { passive: true }));
+    document.addEventListener("visibilitychange", revisar);
+    revisar();
+    const reloj = window.setInterval(revisar, 30_000);
+    return () => {
+      EVENTOS_ACTIVIDAD.forEach((e) => window.removeEventListener(e, alUsar));
+      document.removeEventListener("visibilitychange", revisar);
+      window.clearInterval(reloj);
+    };
+  }, [usuario, salir]);
 
   const recargarUsuario = useCallback(async () => {
     setUsuario(await api<Usuario>("/api/auth/me"));
