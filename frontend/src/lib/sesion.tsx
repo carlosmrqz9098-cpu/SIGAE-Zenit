@@ -13,8 +13,8 @@ interface Ctx {
 
 const SesionCtx = createContext<Ctx>(null as unknown as Ctx);
 
-/** Tiempo sin usar la app después del cual se cierra la sesión (RNF-006). */
-export const LIMITE_INACTIVIDAD_MS = 2 * 60 * 60 * 1000;
+/** Tiempo sin usar la app después del cual se cierra la sesión (RNF-006). *
+export const LIMITE_INACTIVIDAD_MS = 30 * 60 * 1000; // 30 minutos
 const CLAVE_ACTIVIDAD = "sigae.ultimaActividad";
 const EVENTOS_ACTIVIDAD = ["pointerdown", "keydown", "scroll", "touchstart", "mousemove"] as const;
 
