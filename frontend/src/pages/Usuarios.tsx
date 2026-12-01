@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Icono } from "../components/Icono";
+import { OrdenMovil, ThOrdenable, useOrden } from "../components/Orden";
 import { Boton, CajaError, Campo, Cargando, Encabezado, Importante, Modal, Paginacion, useAvisos, usePaginas, Vacio } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { fecha } from "../lib/formato";
@@ -9,6 +10,10 @@ import { useCarga } from "../lib/useCarga";
 
 interface U { id_usuario: number; nombre: string; correo: string; rol: Rol; matricula: string | null; sexo?: string | null; activo: boolean; creado_en: string; pendiente?: boolean }
 const ROLES: Rol[] = ["Alumno", "Docente", "Personal", "Administrador"];
+// Columnas que se pueden ordenar con clic en su título (SCRUM-73)
+type ColUsuario = "nombre" | "rol" | "matricula" | "alta" | "acceso";
+const valorUsuario = (u: U, c: ColUsuario) =>
+  c === "nombre" ? u.nombre : c === "rol" ? u.rol : c === "matricula" ? u.matricula : c === "alta" ? u.creado_en : u.activo ? "Activo" : "Desactivado";
 const NOMBRE_ROL: Record<Rol, string> = {
   Alumno: "Alumno", Docente: "Docente", Personal: "Personal de Extra-Escolares", Administrador: "Administrador",
 };
@@ -46,7 +51,8 @@ export function Usuarios() {
       setAceptando(null);
     }
   }
-  const pag = usePaginas(lista, 10);
+  const { ordenada, orden, alternar, setOrden } = useOrden(lista, valorUsuario);
+  const pag = usePaginas(ordenada, 10);
 
   function abrir(u: U | "nuevo") {
     setErrorForm(null);
@@ -136,10 +142,11 @@ export function Usuarios() {
       {cargando && !datos && <Cargando />}
       {error && <CajaError mensaje={error} reintentar={recargar} />}
       {datos && lista.length === 0 && <Vacio titulo={filtro || rol ? "Nadie coincide con la búsqueda" : "No hay nadie aquí"} texto={filtro || rol ? "Cambia la búsqueda o el filtro de rol." : undefined} />}
+      {lista.length > 1 && <OrdenMovil orden={orden} setOrden={setOrden} opciones={[{ columna: "nombre", texto: "Nombre" }, { columna: "rol", texto: "Rol" }, { columna: "matricula", texto: "Matrícula" }, { columna: "alta", texto: "Fecha de alta" }, { columna: "acceso", texto: "Acceso" }]} />}
       {lista.length > 0 && (
         <div className="tabla-envoltura">
           <table className="tabla">
-            <thead><tr><th scope="col">Nombre</th><th scope="col">Rol</th><th scope="col">Matrícula</th><th scope="col">Alta</th><th scope="col">Acceso</th>{esAdmin && <th scope="col"><span className="sr">Acciones</span></th>}</tr></thead>
+            <thead><tr><ThOrdenable columna="nombre" orden={orden} alternar={alternar}>Nombre</ThOrdenable><ThOrdenable columna="rol" orden={orden} alternar={alternar}>Rol</ThOrdenable><ThOrdenable columna="matricula" orden={orden} alternar={alternar}>Matrícula</ThOrdenable><ThOrdenable columna="alta" orden={orden} alternar={alternar}>Alta</ThOrdenable><ThOrdenable columna="acceso" orden={orden} alternar={alternar}>Acceso</ThOrdenable>{esAdmin && <th scope="col"><span className="sr">Acciones</span></th>}</tr></thead>
             <tbody>
               {pag.visibles.map((u) => (
                 <tr key={u.id_usuario} className={u.activo ? "" : "apagada"}>

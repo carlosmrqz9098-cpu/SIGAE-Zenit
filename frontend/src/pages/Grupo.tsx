@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { TiraDias } from "../components/Horario";
+import { Icono } from "../components/Icono";
 import { Boton, CajaError, Cargando, DirigidaInsignia, Encabezado, EstadoCredito, Importante, Insignia, useAvisos, Vacio } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { fechaHora } from "../lib/formato";
@@ -28,6 +29,37 @@ interface Respuesta {
 }
 type Captura = { asistencia: string; evidencia: boolean };
 
+/** Quita acentos y mayúsculas para que "angel" encuentre a "Ángel". */
+const normal = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Arma la lista del grupo como archivo CSV (se abre en Excel) con lo que ya está guardado (SCRUM-68). */
+function descargarLista(datos: Respuesta) {
+  const celda = (v: string | number | null | undefined) => {
+    const t = v == null ? "" : String(v);
+    return /[",\n;]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  const filas = [
+    ["Matrícula", "Nombre", "Inscripción", "Asistencia (%)", "Evidencia", "Crédito"],
+    ...datos.lista.map((a) => [
+      a.matricula, a.nombre, a.estado_inscripcion,
+      a.porcentaje_asistencia === null ? "" : Number(a.porcentaje_asistencia),
+      a.evidencia_cumplida ? "Entregada" : "No entregada",
+      a.estado_inscripcion === "Cancelada" ? "Dado de baja" : a.estatus_credito ?? "Pendiente",
+    ]),
+  ];
+  const texto = "\ufeff" + filas.map((f) => f.map(celda).join(",")).join("\r\n");
+  const hoy = new Date().toISOString().slice(0, 10);
+  const nombre = `lista-${normal(datos.actividad.nombre).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${hoy}.csv`;
+  const url = URL.createObjectURL(new Blob([texto], { type: "text/csv;charset=utf-8" }));
+  const enlace = document.createElement("a");
+  enlace.href = url;
+  enlace.download = nombre;
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function Grupo({ params }: { params: Record<string, string> }) {
   const id = Number(params.id);
   const { usuario } = useSesion();
@@ -37,6 +69,7 @@ export function Grupo({ params }: { params: Record<string, string> }) {
   const [guardando, setGuardando] = useState(false);
   const [clases, setClases] = useState("");
   const [asistio, setAsistio] = useState<Record<number, string>>({});
+  const [buscar, setBuscar] = useState("");
   const avisar = useAvisos();
 
   useEffect(() => {
@@ -53,6 +86,10 @@ export function Grupo({ params }: { params: Record<string, string> }) {
     setErrores({});
   }, [datos]);
 
+  const visibles = useMemo(() => {
+    const q = normal(buscar.trim());
+    return (datos?.lista ?? []).filter((a) => !q || normal(`${a.nombre} ${a.matricula}`).includes(q));
+  }, [datos, buscar]);
   const editables = useMemo(() => (datos?.lista ?? []).filter((a) => a.estado_inscripcion !== "Cancelada"), [datos]);
   const cambios = editables.filter((a) => {
     const c = captura[a.id_inscripcion];
@@ -166,6 +203,17 @@ export function Grupo({ params }: { params: Record<string, string> }) {
                 {cambios.length ? `Guardar ${cambios.length} ${cambios.length === 1 ? "cambio" : "cambios"}` : "Sin cambios"}
               </Boton>
             </div>
+            {datos.lista.length > 0 && (
+              <div className="filtros">
+                <label className="buscador">
+                  <Icono nombre="buscar" tam={18} />
+                  <input type="search" placeholder="Buscar alumno por nombre o matrícula" value={buscar}
+                    onChange={(e) => setBuscar(e.target.value)} aria-label="Buscar alumno en el grupo" />
+                </label>
+                <Boton variante="secundario" icono="descargar" onClick={() => descargarLista(datos)}
+                  title="Descarga la lista con lo que ya está guardado; se abre en Excel">Descargar lista</Boton>
+              </div>
+            )}
             {editables.length > 0 && (
               <div className="barra-grupo">
                 <Boton variante="secundario" className="btn-chico" onClick={() => { todos({ asistencia: "100" }); setAsistio({}); }}>Todos con 100 % de asistencia</Boton>
@@ -186,6 +234,8 @@ export function Grupo({ params }: { params: Record<string, string> }) {
             )}
             {datos.lista.length === 0 ? (
               <Vacio titulo="Nadie se ha inscrito todavía" texto="Cuando los alumnos se inscriban, aparecerán aquí." />
+            ) : visibles.length === 0 ? (
+              <Vacio titulo="Ningún alumno coincide" texto="Revisa el nombre o la matrícula que escribiste." />
             ) : (
               <div className="tabla-envoltura">
                 <table className="tabla tabla-captura">
@@ -198,7 +248,7 @@ export function Grupo({ params }: { params: Record<string, string> }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {datos.lista.map((a) => {
+                    {visibles.map((a) => {
                       const c = captura[a.id_inscripcion];
                       const cancelada = a.estado_inscripcion === "Cancelada";
                       return (
