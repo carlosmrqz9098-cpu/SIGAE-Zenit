@@ -280,7 +280,7 @@ main { padding: 32px clamp(16px, 4vw, 48px) 64px; max-width: 1600px; outline: no
 .th-orden:focus-visible { outline: 2px solid var(--verde); outline-offset: 3px; border-radius: 4px; }
 .th-flecha { font-size: 0.8rem; opacity: 0.4; }
 .tabla th[aria-sort="ascending"] .th-flecha, .tabla th[aria-sort="descending"] .th-flecha { opacity: 1; color: var(--verde); }
-.orden-movil { display: none; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 0.92rem; color: var(--tinta-2); }
+.orden-movil { display: none; align-items: center; gap: 8px; white-space: nowrap; margin-bottom: 12px; font-size: 0.92rem; color: var(--tinta-2); }
 .orden-movil select { flex: 1; min-height: 42px; border-radius: var(--r); border: 1px solid var(--linea-2); background: var(--blanco); padding: 0 10px; }
 .tabla tr.detalle td { background: #f8fafb; }
 .acciones-fila { text-align: right; }

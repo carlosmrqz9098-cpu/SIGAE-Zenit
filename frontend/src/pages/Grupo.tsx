@@ -48,7 +48,8 @@ function descargarLista(datos: Respuesta) {
     ]),
   ];
   const texto = "\ufeff" + filas.map((f) => f.map(celda).join(",")).join("\r\n");
-  const hoy = new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  const hoy = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const nombre = `lista-${normal(datos.actividad.nombre).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${hoy}.csv`;
   const url = URL.createObjectURL(new Blob([texto], { type: "text/csv;charset=utf-8" }));
   const enlace = document.createElement("a");
@@ -207,7 +208,7 @@ export function Grupo({ params }: { params: Record<string, string> }) {
               <div className="filtros">
                 <label className="buscador">
                   <Icono nombre="buscar" tam={18} />
-                  <input type="search" placeholder="Buscar alumno por nombre o matrícula" value={buscar}
+                  <input type="search" placeholder="Nombre o matrícula" value={buscar}
                     onChange={(e) => setBuscar(e.target.value)} aria-label="Buscar alumno en el grupo" />
                 </label>
                 <Boton variante="secundario" icono="descargar" onClick={() => descargarLista(datos)}
