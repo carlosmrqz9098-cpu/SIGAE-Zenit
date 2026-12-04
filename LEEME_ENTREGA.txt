@@ -1,0 +1,28 @@
+SIGAE - Sistema de Gestión de Actividades Extra-Escolares
+Proyecto de asignatura, fase 3: Desarrollo. Equipo Zenit.
+
+CONTENIDO DEL ZIP
+  backend/          API en Python + FastAPI (rutas, reglas, correo, pruebas en backend/tests)
+  frontend/         Aplicación web en React + TypeScript (Vite)
+  base_de_datos/    Las 20 migraciones SQL del esquema "sigae" en PostgreSQL (Supabase),
+                    en el orden en que se aplicaron: tablas, funciones, reglas, seguridad (RLS),
+                    tareas programadas (pg_cron), asistencia por día y constancia.
+  .github/          Flujo de GitHub Actions que corre las pruebas del backend.
+  README.md         Explicación del proyecto y pasos para correrlo.
+
+DEPENDENCIAS
+  backend/requirements.txt      ->  pip install -r requirements.txt
+  backend/requirements-dev.txt  ->  lo mismo más pytest, para las pruebas
+  frontend/package.json     ->  npm install
+  (No se incluyen las carpetas .venv ni node_modules porque se generan con esos comandos.)
+
+CÓMO CORRERLO (Windows, sin Git)
+  Instala Node.js (versión LTS) y da doble clic en INICIAR_SIGAE.bat.
+  Abre SIGAE en http://localhost:5173 conectado al servidor publicado; no usa claves.
+  Para correr también el backend en la computadora, ver README.md.
+
+  Por seguridad el archivo .env con las claves reales NO viene en el ZIP.
+
+VERSIÓN PUBLICADA
+  Aplicación: https://sigae-itp.vercel.app
+  API:        https://sigae-zenit-backend.vercel.app  (prueba: /api/salud)

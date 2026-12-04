@@ -24,12 +24,17 @@ El navegador **nunca** habla directo con la base. Todo pasa por el backend, que 
 |---|---|
 | Alumno | Ver el catálogo, inscribirse, darse de baja, ver su avance y descargar materiales |
 | Docente | Ver sus grupos, capturar asistencia y evidencia, subir materiales |
-| Personal | Crear y editar actividades; consultar periodos, aulas, usuarios y parámetros |
-| Administrador | Todo lo anterior, más periodos, aulas, usuarios, parámetros, bitácora y tareas |
+| Administrador | Periodos, actividades, aulas, usuarios, parámetros, bitácora y tareas automáticas |
 
 Un alumno que es responsable de una actividad también ve "Mis grupos".
 
 ## Correr el proyecto en tu computadora
+
+### Forma rápida en Windows
+
+Instala **Node.js 20 o más nuevo** (https://nodejs.org) y da doble clic en **`INICIAR_SIGAE.bat`**. La primera vez instala lo necesario (requiere internet) y después abre SIGAE en `http://localhost:5173`, conectado al servidor publicado. No necesita Git ni claves.
+
+### Paso a paso (cualquier sistema)
 
 Necesitas **Python 3.11 o más nuevo**, **Node.js 20 o más nuevo** y las claves de Supabase (pídelas al equipo; nunca se suben a GitHub).
 
@@ -39,7 +44,7 @@ Necesitas **Python 3.11 o más nuevo**, **Node.js 20 o más nuevo** y las claves
 cd backend
 python -m venv .venv
 .venv\Scripts\activate          # en Windows  (en Mac/Linux: source .venv/bin/activate)
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # incluye pytest para las pruebas
 copy .env.example .env          # en Mac/Linux: cp .env.example .env
 ```
 
@@ -62,9 +67,11 @@ npm run dev
 
 Abre `http://localhost:5173`. En desarrollo no hace falta `.env`: Vite manda `/api` al backend del puerto 8000.
 
+Si no tienes las claves, puedes usar el backend publicado: en Windows `set API_DESTINO=https://sigae-zenit-backend.vercel.app` (en Mac/Linux `export ...`) antes de `npm run dev`.
+
 ### Cuentas de prueba
 
-Usuarios ficticios con dominio `@sigae.test` (contraseña en el documento de la base de datos): `admin@`, `docente1@`, `docente2@`, `alumno1@` … `alumno5@`.
+Usuarios ficticios con dominio `@sigae.test` (la contraseña viene en la guía de entrega; no se publica aquí): `admin@`, `docente1@`, `docente2@`, `alumno1@` … `alumno5@`.
 
 ## Publicar en Vercel
 
@@ -81,9 +88,3 @@ Nunca se trabaja directo en `main` ni en `qa`.
 2. Crea tu rama `feature/lo-que-haces` desde `qa`.
 3. Commit y push seguido.
 4. Pull request hacia `qa`. Cuando `qa` está probado, se junta a `main`.
-
-## Lo que falta o hay que decidir
-
-- **Respaldo externo** y **prueba de carga (RNF-004)**: pendientes.
-- **Decisiones INC** por aprobar (INC-02, 03, 07, 09, 10, 12, 13 y 16), por ejemplo validar el 80 % de asistencia y los 5 MB con Servicios Extra-Escolares.
-- **Documento SIGAE**: actualizarlo para que diga pg_cron (en lugar de APScheduler), Supabase Storage (en lugar de volumen local) y publicación en Vercel.
