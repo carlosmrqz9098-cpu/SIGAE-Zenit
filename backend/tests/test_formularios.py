@@ -6,7 +6,8 @@ from pydantic import ValidationError
 from app.schemas import (
     ActividadEntrada,
     AulaEntrada,
-    Captura,
+    Baja,
+    Evidencia,
     Login,
     PeriodoEntrada,
     SolicitudSubida,
@@ -85,11 +86,21 @@ def test_contrasena_corta_se_rechaza():
         UsuarioNuevo(nombre="Ana", correo="ana@sigae.test", rol="Docente", contrasena="corta")
 
 
-# ------------------------------------------------------------- asistencia
-@pytest.mark.parametrize("porcentaje", [-1, 101])
-def test_asistencia_fuera_de_0_a_100_se_rechaza(porcentaje):
+# ------------------------------------------------------------- evidencia y bajas
+def test_la_evidencia_ya_no_lleva_porcentaje():
+    # La asistencia sale solo del pase de lista: un porcentaje enviado a mano se ignora.
+    e = Evidencia(id_inscripcion=1, evidencia_cumplida=True, porcentaje_asistencia=100)
+    assert e.model_dump() == {"id_inscripcion": 1, "evidencia_cumplida": True}
+
+
+@pytest.mark.parametrize("motivo", ["", "   ", "abc", "x" * 301])
+def test_baja_sin_motivo_valido_se_rechaza(motivo):
     with pytest.raises(ValidationError):
-        Captura(id_inscripcion=1, porcentaje_asistencia=porcentaje, evidencia_cumplida=True)
+        Baja(motivo=motivo)
+
+
+def test_baja_con_motivo():
+    assert Baja(motivo="  Cambio de turno en su trabajo ").motivo == "Cambio de turno en su trabajo"
 
 
 # ------------------------------------------------------------- archivos

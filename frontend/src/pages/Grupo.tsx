@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { TiraDias } from "../components/Horario";
 import { Icono } from "../components/Icono";
-import { Boton, CajaError, Cargando, DirigidaInsignia, Encabezado, EstadoCredito, Importante, Insignia, useAvisos, Vacio } from "../components/ui";
+import { Boton, CajaError, Campo, Cargando, DirigidaInsignia, Encabezado, EstadoCredito, Importante, Insignia, Modal, useAvisos, Vacio } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { fechaHora } from "../lib/formato";
 import { Enlace } from "../lib/router";
@@ -19,6 +19,8 @@ interface Alumno {
   evidencia_cumplida: boolean | null;
   estatus_credito: string | null;
   fecha_evaluacion: string | null;
+  clases: number;
+  asistencias: number;
 }
 interface Respuesta {
   actividad: {
@@ -28,7 +30,6 @@ interface Respuesta {
   };
   lista: Alumno[];
 }
-type Captura = { asistencia: string; evidencia: boolean };
 
 /** Quita acentos y mayúsculas para que "angel" encuentre a "Ángel". */
 const normal = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -40,9 +41,9 @@ function descargarLista(datos: Respuesta) {
     return /[",\n;]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
   };
   const filas = [
-    ["Matrícula", "Nombre", "Inscripción", "Asistencia (%)", "Evidencia", "Crédito"],
+    ["Matrícula", "Nombre", "Inscripción", "Clases", "Asistencias", "Asistencia (%)", "Evidencia", "Crédito"],
     ...datos.lista.map((a) => [
-      a.matricula, a.nombre, a.estado_inscripcion,
+      a.matricula, a.nombre, a.estado_inscripcion, a.clases, a.asistencias,
       a.porcentaje_asistencia === null ? "" : Number(a.porcentaje_asistencia),
       a.evidencia_cumplida ? "Entregada" : "No entregada",
       a.estado_inscripcion === "Cancelada" ? "Dado de baja" : a.estatus_credito ?? "Pendiente",
@@ -66,25 +67,21 @@ export function Grupo({ params }: { params: Record<string, string> }) {
   const id = Number(params.id);
   const { usuario } = useSesion();
   const { datos, error, cargando, recargar } = useCarga<Respuesta>(`/api/actividades/${id}/grupo`);
-  const [captura, setCaptura] = useState<Record<number, Captura>>({});
+  const [evidencia, setEvidencia] = useState<Record<number, boolean>>({});
   const [errores, setErrores] = useState<Record<number, string>>({});
   const [guardando, setGuardando] = useState(false);
-  const [clases, setClases] = useState("");
-  const [asistio, setAsistio] = useState<Record<number, string>>({});
   const [buscar, setBuscar] = useState("");
+  const [baja, setBaja] = useState<Alumno | null>(null);
+  const [motivo, setMotivo] = useState("");
+  const [dandoBaja, setDandoBaja] = useState(false);
   const avisar = useAvisos();
+  const esAdmin = usuario?.rol === "Administrador";
 
   useEffect(() => {
     if (!datos) return;
-    const inicial: Record<number, Captura> = {};
-    datos.lista.forEach((a) => {
-      inicial[a.id_inscripcion] = {
-        asistencia: a.porcentaje_asistencia === null ? "" : String(Number(a.porcentaje_asistencia)),
-        evidencia: !!a.evidencia_cumplida,
-      };
-    });
-    setCaptura(inicial);
-    setAsistio({});
+    const inicial: Record<number, boolean> = {};
+    datos.lista.forEach((a) => { inicial[a.id_inscripcion] = !!a.evidencia_cumplida; });
+    setEvidencia(inicial);
     setErrores({});
   }, [datos]);
 
@@ -92,91 +89,47 @@ export function Grupo({ params }: { params: Record<string, string> }) {
     const q = normal(buscar.trim());
     return (datos?.lista ?? []).filter((a) => !q || normal(`${a.nombre} ${a.matricula}`).includes(q));
   }, [datos, buscar]);
-  const editables = useMemo(() => (datos?.lista ?? []).filter((a) => a.estado_inscripcion !== "Cancelada"), [datos]);
-  const cambios = editables.filter((a) => {
-    const c = captura[a.id_inscripcion];
-    if (!c) return false;
-    const antes = a.porcentaje_asistencia === null ? "" : String(Number(a.porcentaje_asistencia));
-    return c.asistencia !== antes || c.evidencia !== !!a.evidencia_cumplida;
-  });
-
-  const totalClases = Number(clases) > 0 ? Math.floor(Number(clases)) : 0;
-  const pctDe = (vino: number, total: number) => String(Math.min(100, Math.round((Math.min(vino, total) / total) * 100)));
-
-  /** El docente escribe cuántas clases vino el alumno y el sistema saca el porcentaje. */
-  function contarClases(id: number, v: string) {
-    setAsistio((x) => ({ ...x, [id]: v }));
-    const n = Number(v);
-    if (totalClases && v !== "" && Number.isFinite(n) && n >= 0) poner(id, { asistencia: pctDe(n, totalClases) });
-  }
-
-  /** Si escribe el % a mano o usa un botón rápido, "Vino a" se ajusta para que no se contradigan. */
-  function ponerPorcentaje(id: number, v: string) {
-    poner(id, { asistencia: v });
-    const n = Number(v);
-    setAsistio((x) => ({ ...x, [id]: totalClases && v !== "" && Number.isFinite(n) ? String(Math.round((n / 100) * totalClases)) : "" }));
-  }
-
-  /** Si cambia el total de clases, se recalcula el % de quien ya tiene "Vino a". */
-  function cambiarTotal(v: string) {
-    setClases(v);
-    const t = Number(v) > 0 ? Math.floor(Number(v)) : 0;
-    if (!t) return;
-    Object.entries(asistio).forEach(([id, vino]) => {
-      if (vino !== "" && Number.isFinite(Number(vino))) poner(Number(id), { asistencia: pctDe(Number(vino), t) });
-    });
-  }
-  const poner = (id: number, cambio: Partial<Captura>) =>
-    setCaptura((x) => ({ ...x, [id]: { ...x[id], ...cambio } }));
-  const todos = (cambio: Partial<Captura>) =>
-    setCaptura((x) => {
-      const n = { ...x };
-      editables.filter((a) => a.estado_inscripcion === "Activa").forEach((a) => { if (n[a.id_inscripcion]) n[a.id_inscripcion] = { ...n[a.id_inscripcion], ...cambio }; });
-      return n;
-    });
-
-  function valida(v: string) {
-    if (v === "") return "Escribe un porcentaje";
-    const n = Number(v);
-    return Number.isFinite(n) && n >= 0 && n <= 100 ? null : "De 0 a 100";
-  }
+  const activos = useMemo(() => (datos?.lista ?? []).filter((a) => a.estado_inscripcion === "Activa"), [datos]);
+  const abierta = datos?.actividad.estado === "Activa" || datos?.actividad.estado === "Llena";
+  const cambios = activos.filter((a) => evidencia[a.id_inscripcion] !== undefined && evidencia[a.id_inscripcion] !== !!a.evidencia_cumplida);
 
   async function guardar() {
-    const malos: Record<number, string> = {};
-    cambios.forEach((a) => {
-      const m = valida(captura[a.id_inscripcion].asistencia);
-      if (m) malos[a.id_inscripcion] = m;
-    });
-    setErrores(malos);
-    if (Object.keys(malos).length) {
-      avisar("Revisa los porcentajes marcados en rojo.", "error");
-      return;
-    }
     setGuardando(true);
     try {
       const r = await api<{ guardados: number; con_error: number; resultados: { id_inscripcion: number; guardado: boolean; mensaje: string | null }[] }>(
-        `/api/actividades/${id}/metricas`,
+        `/api/actividades/${id}/evidencias`,
         {
           method: "PUT",
-          body: {
-            capturas: cambios.map((a) => ({
-              id_inscripcion: a.id_inscripcion,
-              porcentaje_asistencia: Number(captura[a.id_inscripcion].asistencia),
-              evidencia_cumplida: captura[a.id_inscripcion].evidencia,
-            })),
-          },
+          body: { capturas: cambios.map((a) => ({ id_inscripcion: a.id_inscripcion, evidencia_cumplida: evidencia[a.id_inscripcion] })) },
         },
       );
       const fallos: Record<number, string> = {};
       r.resultados.filter((x) => !x.guardado).forEach((x) => (fallos[x.id_inscripcion] = x.mensaje ?? "No se guardó"));
       if (r.con_error) avisar(`Se guardaron ${r.guardados}; ${r.con_error} no se pudieron guardar.`, "error");
-      else avisar(`Se guardaron ${r.guardados} ${r.guardados === 1 ? "captura" : "capturas"}`);
+      else avisar(`Evidencia guardada (${r.guardados} ${r.guardados === 1 ? "alumno" : "alumnos"}). El crédito se recalculó.`);
       recargar();
       setTimeout(() => setErrores(fallos), 0);
     } catch (e) {
       avisar((e as ApiError).message, "error");
     } finally {
       setGuardando(false);
+    }
+  }
+
+  async function darDeBaja() {
+    if (!baja) return;
+    if (motivo.trim().length < 5) return avisar("Escribe el motivo de la baja (mínimo 5 caracteres).", "error");
+    setDandoBaja(true);
+    try {
+      await api(`/api/inscripciones/${baja.id_inscripcion}/baja`, { method: "POST", body: { motivo: motivo.trim() } });
+      avisar(`${baja.nombre} quedó dado de baja y se le avisó por correo.`);
+      setBaja(null);
+      setMotivo("");
+      recargar();
+    } catch (e) {
+      avisar((e as ApiError).message, "error");
+    } finally {
+      setDandoBaja(false);
     }
   }
 
@@ -195,19 +148,21 @@ export function Grupo({ params }: { params: Record<string, string> }) {
             <TiraDias dias={datos.actividad.dias} inicio={datos.actividad.hora_inicio} fin={datos.actividad.hora_fin} />
           </div>
           <Importante titulo="Cómo se acredita">
-            Necesita <strong>{datos.actividad.asistencia_minima ?? "80"}% de asistencia</strong> y la <strong>evidencia entregada</strong>. Tú capturas los datos y das clic en Guardar; el sistema decide solo si queda <strong>Acreditado</strong> o <strong>No acreditado</strong>.
+            Necesita <strong>{datos.actividad.asistencia_minima ?? "80"}% de asistencia</strong> y la <strong>evidencia entregada</strong>.
+            La asistencia se calcula sola con el <strong>pase de lista</strong>; tú solo marcas la evidencia. El sistema decide si queda
+            <strong> Acreditado</strong> o <strong>No acreditado</strong>, y queda definitivo al cerrar la actividad.
           </Importante>
 
-          {(datos.actividad.estado === "Activa" || datos.actividad.estado === "Llena") && editables.some((a) => a.estado_inscripcion === "Activa") && (
-            <PaseLista idActividad={id} alGuardar={recargar} />
-          )}
+          {abierta && activos.length > 0 && <PaseLista idActividad={id} alGuardar={recargar} />}
 
           <section className="bloque">
             <div className="bloque-cabeza">
-              <h2>Lista del grupo <span className="contador">{editables.length}</span></h2>
-              <Boton onClick={guardar} cargando={guardando} disabled={cambios.length === 0}>
-                {cambios.length ? `Guardar ${cambios.length} ${cambios.length === 1 ? "cambio" : "cambios"}` : "Sin cambios"}
-              </Boton>
+              <h2>Lista del grupo <span className="contador">{datos.lista.length}</span></h2>
+              {abierta && (
+                <Boton onClick={guardar} cargando={guardando} disabled={cambios.length === 0}>
+                  {cambios.length ? `Guardar evidencia (${cambios.length})` : "Sin cambios"}
+                </Boton>
+              )}
             </div>
             {datos.lista.length > 0 && (
               <div className="filtros">
@@ -218,24 +173,12 @@ export function Grupo({ params }: { params: Record<string, string> }) {
                 </label>
                 <Boton variante="secundario" icono="descargar" onClick={() => descargarLista(datos)}
                   title="Descarga la lista con lo que ya está guardado; se abre en Excel">Descargar lista</Boton>
-              </div>
-            )}
-            {editables.length > 0 && (
-              <div className="barra-grupo">
-                <Boton variante="secundario" className="btn-chico" onClick={() => { todos({ asistencia: "100" }); setAsistio({}); }}>Todos con 100 % de asistencia</Boton>
-                <Boton variante="secundario" className="btn-chico" onClick={() => todos({ evidencia: true })}>Todos entregaron evidencia</Boton>
-                <span className="texto-suave">Después ajusta solo a quien le falte y da clic en Guardar.</span>
-              </div>
-            )}
-            {editables.length > 0 && (
-              <div className="calc-clases">
-                <label>
-                  <span>¿Cuántas clases has dado?</span>
-                  <input type="number" min={1} inputMode="numeric" value={clases} onChange={(e) => cambiarTotal(e.target.value)} placeholder="Ej. 20" />
-                </label>
-                <span className="texto-suave">
-                  {totalClases ? `Escribe cuántas vino cada alumno y el porcentaje se calcula solo (de ${totalClases} clases).` : "Opcional: si lo llenas, en cada alumno escribes cuántas clases vino y el % se calcula solo."}
-                </span>
+                {abierta && activos.length > 0 && (
+                  <Boton variante="secundario" className="btn-chico"
+                    onClick={() => setEvidencia((x) => ({ ...x, ...Object.fromEntries(activos.map((a) => [a.id_inscripcion, true])) }))}>
+                    Todos entregaron evidencia
+                  </Boton>
+                )}
               </div>
             )}
             {datos.lista.length === 0 ? (
@@ -248,63 +191,54 @@ export function Grupo({ params }: { params: Record<string, string> }) {
                   <thead>
                     <tr>
                       <th scope="col">Alumno</th>
-                      <th scope="col">Asistencia (%)</th>
+                      <th scope="col">Asistencia</th>
                       <th scope="col">Evidencia</th>
                       <th scope="col">Crédito</th>
+                      {esAdmin && abierta && <th scope="col"><span className="sr">Acciones</span></th>}
                     </tr>
                   </thead>
                   <tbody>
                     {visibles.map((a) => {
-                      const c = captura[a.id_inscripcion];
-                      const cancelada = a.estado_inscripcion === "Cancelada";
+                      const editable = abierta && a.estado_inscripcion === "Activa";
+                      const marcada = evidencia[a.id_inscripcion] ?? !!a.evidencia_cumplida;
                       return (
-                        <tr key={a.id_inscripcion} className={cancelada ? "apagada" : ""}>
+                        <tr key={a.id_inscripcion}>
                           <td data-col="Alumno">
                             <strong>{a.nombre}</strong>
-                            <span className="texto-suave">{a.matricula}{cancelada ? " · dado de baja" : ""}</span>
+                            <span className="texto-suave">{a.matricula}</span>
                           </td>
-                          <td data-col="Asistencia (%)">
-                            <div className="asist">
-                              <div className="asist-fila">
-                                <input className={`num ${errores[a.id_inscripcion] ? "con-error" : ""}`} type="number" min={0} max={100} step={1}
-                                  inputMode="numeric" disabled={cancelada || !c} value={c?.asistencia ?? ""}
-                                  aria-label={`Asistencia de ${a.nombre}`}
-                                  onChange={(e) => ponerPorcentaje(a.id_inscripcion, e.target.value)} />
-                                <span className="texto-suave">%</span>
-                              </div>
-                              {!cancelada && c && totalClases > 0 && (
-                                <label className="asist-clases">
-                                  <span>Vino a</span>
-                                  <input type="number" min={0} max={totalClases} inputMode="numeric" value={asistio[a.id_inscripcion] ?? ""}
-                                    aria-label={`Clases a las que vino ${a.nombre}`} onChange={(e) => contarClases(a.id_inscripcion, e.target.value)} />
-                                  <span>de {totalClases}</span>
-                                </label>
-                              )}
-                              {!cancelada && c && (
-                                <div className="asist-rapida" role="group" aria-label={`Asistencia rápida de ${a.nombre}`}>
-                                  {["100", "90", "80", "70", "50", "0"].map((v) => (
-                                    <button type="button" key={v} className={`${c.asistencia === v ? "on" : ""} ${v === "0" ? "cero" : ""}`}
-                                      onClick={() => ponerPorcentaje(a.id_inscripcion, v)}>{v}</button>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                            {errores[a.id_inscripcion] && <span className="campo-msg">{errores[a.id_inscripcion]}</span>}
+                          <td data-col="Asistencia">
+                            {a.porcentaje_asistencia === null ? <em className="texto-suave">Sin lista</em> : <strong>{Number(a.porcentaje_asistencia).toFixed(0)}%</strong>}
+                            <span className="texto-suave mini">
+                              {a.clases > 0 ? `Vino a ${a.asistencias} de ${a.clases} ${a.clases === 1 ? "clase" : "clases"}` : "Aún no se pasa lista"}
+                            </span>
                           </td>
                           <td data-col="Evidencia">
                             <label className="interruptor">
-                              <input type="checkbox" disabled={cancelada || !c} checked={c?.evidencia ?? false}
-                                onChange={(e) => poner(a.id_inscripcion, { evidencia: e.target.checked })} />
-                              <span>{c?.evidencia ? "Entregada" : "No entregada"}</span>
+                              <input type="checkbox" disabled={!editable} checked={marcada}
+                                onChange={(e) => setEvidencia((x) => ({ ...x, [a.id_inscripcion]: e.target.checked }))} />
+                              <span>{marcada ? "Entregada" : "No entregada"}</span>
                             </label>
+                            {errores[a.id_inscripcion] && <span className="campo-msg">{errores[a.id_inscripcion]}</span>}
                           </td>
                           <td data-col="Crédito">
-                            <EstadoCredito chico valor={cancelada ? "Cancelada" : a.estatus_credito} />
+                            <EstadoCredito chico valor={a.estatus_credito}
+                              detalle={a.estado_inscripcion === "Activa" && a.estatus_credito !== "Pendiente" ? "Preliminar hasta el cierre" : undefined} />
                             {a.fecha_evaluacion && <span className="texto-suave mini">{fechaHora(a.fecha_evaluacion)}</span>}
                             {cambios.some((x) => x.id_inscripcion === a.id_inscripcion) && (
                               <span className="sin-guardar">Sin guardar: el crédito se actualiza al dar clic en Guardar.</span>
                             )}
                           </td>
+                          {esAdmin && abierta && (
+                            <td data-col="Acciones">
+                              {a.estado_inscripcion === "Activa" && (
+                                <button className="icono-btn con-texto cuidado" onClick={() => { setBaja(a); setMotivo(""); }}
+                                  aria-label={`Dar de baja a ${a.nombre}`} title="Dar de baja (caso especial)">
+                                  <Icono nombre="cerrar" tam={18} /><span>Dar de baja</span>
+                                </button>
+                              )}
+                            </td>
+                          )}
                         </tr>
                       );
                     })}
@@ -315,6 +249,23 @@ export function Grupo({ params }: { params: Record<string, string> }) {
           </section>
 
           <SeccionMateriales idActividad={id} compacta />
+
+          <Modal titulo="Dar de baja (caso especial)" abierto={!!baja} alCerrar={() => setBaja(null)}
+            pie={<>
+              <Boton variante="fantasma" onClick={() => setBaja(null)} disabled={dandoBaja}>Cancelar</Boton>
+              <Boton variante="peligro" onClick={darDeBaja} cargando={dandoBaja}>Sí, dar de baja</Boton>
+            </>}>
+            {baja && (
+              <>
+                <p>Vas a cancelar la inscripción de <strong>{baja.nombre}</strong> ({baja.matricula}) en <strong>{datos.actividad.nombre}</strong>.
+                  Se liberará su lugar y se le avisará por correo con el motivo.</p>
+                <Campo etiqueta="Motivo de la baja" ayuda="Obligatorio. Queda guardado en la Bitácora.">
+                  <textarea value={motivo} maxLength={300} rows={3} onChange={(e) => setMotivo(e.target.value)}
+                    placeholder="Ej. Cambio de horario de trabajo comprobado" />
+                </Campo>
+              </>
+            )}
+          </Modal>
         </>
       )}
     </>

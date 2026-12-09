@@ -76,7 +76,7 @@ export function PaseLista({ idActividad, alGuardar }: { idActividad: number; alG
         </Boton>
       </div>
       <p className="texto-suave">
-        Marca quién vino a la clase. Al guardar, el porcentaje de asistencia de cada alumno se calcula solo
+        Marca quién vino a la clase. Es la única forma de registrar la asistencia: al guardar, el porcentaje de cada alumno se calcula solo
         (clases a las que vino entre clases registradas) y su crédito se vuelve a evaluar.
       </p>
       <div className="pase-fecha">

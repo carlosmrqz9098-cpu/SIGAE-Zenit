@@ -25,7 +25,9 @@ def panel(u: UsuarioActual = Depends(get_usuario_actual)):
             ).fetchone()["n"]
             datos["indicadores"] = {
                 "inscripciones_activas": sum(1 for i in mis if i["estado_inscripcion"] == "Activa"),
-                "acreditadas": sum(1 for i in mis if i["estatus_credito"] == "Acreditado"),
+                # Solo créditos definitivos (actividad ya cerrada); antes del cierre todo es preliminar.
+                "acreditadas": sum(1 for i in mis if i["estatus_credito"] == "Acreditado"
+                                   and i["estado_inscripcion"] == "Evaluada"),
                 "pendientes": sum(1 for i in mis if i["estatus_credito"] in (None, "Pendiente") and i["estado_inscripcion"] != "Cancelada"),
                 "actividades_disponibles": disponibles,
             }

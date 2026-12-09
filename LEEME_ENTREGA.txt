@@ -4,9 +4,9 @@ Proyecto de asignatura, fase 3: Desarrollo. Equipo Zenit.
 CONTENIDO DEL ZIP
   backend/          API en Python + FastAPI (rutas, reglas, correo, pruebas en backend/tests)
   frontend/         Aplicación web en React + TypeScript (Vite)
-  base_de_datos/    Las 20 migraciones SQL del esquema "sigae" en PostgreSQL (Supabase),
+  base_de_datos/    Las 21 migraciones SQL del esquema "sigae" en PostgreSQL (Supabase),
                     en el orden en que se aplicaron: tablas, funciones, reglas, seguridad (RLS),
-                    tareas programadas (pg_cron), asistencia por día y constancia.
+                    tareas programadas (pg_cron), asistencia por día, constancia y bajas.
   .github/          Flujo de GitHub Actions que corre las pruebas del backend.
   README.md         Explicación del proyecto y pasos para correrlo.
 

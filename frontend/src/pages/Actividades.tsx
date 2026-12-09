@@ -110,10 +110,14 @@ export function Actividades() {
     if (!accion) return;
     setProcesando(true);
     try {
-      if (accion.tipo === "desactivar") await api(`/api/actividades/${accion.a.id_actividad}/desactivar`, { method: "POST" });
-      else if (accion.tipo === "reactivar") await api(`/api/actividades/${accion.a.id_actividad}/reactivar`, { method: "POST" });
+      let canceladas = 0;
+      if (accion.tipo === "desactivar") {
+        const r = await api<{ inscripciones_canceladas: number }>(`/api/actividades/${accion.a.id_actividad}/desactivar`, { method: "POST" });
+        canceladas = r.inscripciones_canceladas;
+      } else if (accion.tipo === "reactivar") await api(`/api/actividades/${accion.a.id_actividad}/reactivar`, { method: "POST" });
       else await api(`/api/actividades/${accion.a.id_actividad}`, { method: "DELETE" });
-      avisar(accion.tipo === "desactivar" ? `${accion.a.nombre} quedó desactivada`
+      avisar(accion.tipo === "desactivar"
+        ? `${accion.a.nombre} quedó desactivada${canceladas ? `; se canceló la inscripción de ${canceladas} ${canceladas === 1 ? "alumno" : "alumnos"} y se les avisó por correo` : ""}`
         : accion.tipo === "reactivar" ? `${accion.a.nombre} se reactivó` : `${accion.a.nombre} se eliminó`);
       recargar();
     } catch (err) {
@@ -226,7 +230,13 @@ export function Actividades() {
           ? <p>Se eliminará <strong>{accion.a.nombre}</strong> para siempre. Solo se puede si nadie se ha inscrito nunca.</p>
           : accion.tipo === "reactivar"
           ? <p><strong>{accion.a.nombre}</strong> volverá a aparecer en el catálogo (o quedará en borrador si su periodo todavía no abre).</p>
-          : <p><strong>{accion.a.nombre}</strong> dejará de aparecer en el catálogo. Las inscripciones se conservan y la puedes reactivar después.</p>)} />
+          : Number(accion.a.inscritos) > 0
+          ? <>
+              <p><strong>{accion.a.nombre}</strong> tiene <strong>{accion.a.inscritos} {Number(accion.a.inscritos) === 1 ? "alumno inscrito" : "alumnos inscritos"}</strong>.
+                Se cancelarán sus inscripciones y se les avisará por correo para que elijan otra actividad.</p>
+              <p className="texto-suave">Solo se puede mientras el periodo de inscripción siga abierto. Si ya cerró, cambia el responsable o el aula en lugar de desactivarla.</p>
+            </>
+          : <p><strong>{accion.a.nombre}</strong> dejará de aparecer en el catálogo. La puedes reactivar después.</p>)} />
     </>
   );
 }

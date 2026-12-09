@@ -72,7 +72,7 @@ export const SIGNIFICA: Record<string, string> = {
   Activo: "El periodo está abierto: los alumnos se pueden inscribir.",
   Cerrado: "El periodo ya terminó.",
   Evaluada: "La actividad cerró y el crédito ya quedó definido.",
-  Cancelada: "El alumno se dio de baja.",
+  Cancelada: "Servicios Extra-Escolares canceló la inscripción.",
 };
 
 export function Insignia({ valor }: { valor: string | null | undefined }) {
@@ -105,11 +105,13 @@ const CREDITO: Record<string, { tono: string; icono: string; alumno: string; otr
   Acreditado: { tono: "verde", icono: "check", alumno: "¡Ya tienes tu crédito!", otros: "Cumplió asistencia y evidencia" },
   "No acreditado": { tono: "rojo", icono: "cerrar", alumno: "No cumpliste la asistencia o la evidencia", otros: "No cumple asistencia o evidencia" },
   Pendiente: { tono: "amarillo", icono: "reloj", alumno: "Todavía no te evalúan", otros: "Falta capturar asistencia y evidencia" },
-  Cancelada: { tono: "morado", icono: "cerrar", alumno: "Te diste de baja", otros: "Se dio de baja" },
+  Cancelada: { tono: "morado", icono: "cerrar", alumno: "Tu inscripción se canceló", otros: "Inscripción cancelada" },
 };
 
 /** Muestra el crédito con color, ícono y una frase corta para que se entienda a la primera. */
-export function EstadoCredito({ valor, para = "otros", chico }: { valor: string | null | undefined; para?: "alumno" | "otros"; chico?: boolean }) {
+export function EstadoCredito({ valor, para = "otros", chico, detalle }: {
+  valor: string | null | undefined; para?: "alumno" | "otros"; chico?: boolean; detalle?: string;
+}) {
   const v = valor ?? "Pendiente";
   const c = CREDITO[v] ?? CREDITO.Pendiente;
   return (
@@ -117,7 +119,7 @@ export function EstadoCredito({ valor, para = "otros", chico }: { valor: string 
       <span className="ec-icono" aria-hidden><Icono nombre={c.icono} tam={chico ? 16 : 22} /></span>
       <span className="ec-texto">
         <strong>{v}</strong>
-        <small>{para === "alumno" ? c.alumno : c.otros}</small>
+        <small>{detalle ?? (para === "alumno" ? c.alumno : c.otros)}</small>
       </span>
     </div>
   );

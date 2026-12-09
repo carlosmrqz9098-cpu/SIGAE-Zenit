@@ -124,14 +124,19 @@ class ParametroEntrada(_Base):
 
 
 # ------------------------------------------------------------ evaluación
-class Captura(_Base):
+class Evidencia(_Base):
+    """El docente solo marca la evidencia; la asistencia sale del pase de lista."""
     id_inscripcion: int
-    porcentaje_asistencia: float = Field(ge=0, le=100)
     evidencia_cumplida: bool
 
 
-class CapturaLote(_Base):
-    capturas: list[Captura] = Field(min_length=1, max_length=500)
+class EvidenciaLote(_Base):
+    capturas: list[Evidencia] = Field(min_length=1, max_length=500)
+
+
+class Baja(_Base):
+    """Baja de un alumno en un caso especial (solo el Administrador)."""
+    motivo: str = Field(min_length=5, max_length=300)
 
 
 class Presencia(_Base):

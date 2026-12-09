@@ -49,7 +49,7 @@ export interface MiInscripcion {
   porcentaje_asistencia: number | null;
   evidencia_cumplida: boolean | null;
   estatus_credito: EstatusCredito | null;
-  puede_darse_de_baja: boolean;
+  constancia_disponible: boolean;
 }
 
 export interface Grupo {

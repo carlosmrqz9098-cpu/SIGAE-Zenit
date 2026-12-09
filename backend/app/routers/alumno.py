@@ -2,6 +2,7 @@
 
 La inscripción la hace la función `sigae.inscribir`, que bloquea la fila de la
 actividad (FOR UPDATE): dos alumnos nunca se llevan el mismo último lugar.
+La constancia solo se entrega cuando la actividad ya se cerró (inscripción Evaluada).
 """
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
 
@@ -44,21 +45,11 @@ def inscribir(id_actividad: int, tareas: BackgroundTasks, usuario: UsuarioActual
     return resultado
 
 
-@router.delete("/inscripciones/{id_inscripcion}", summary="Darme de baja de una actividad")
-def cancelar(id_inscripcion: int, tareas: BackgroundTasks, usuario: UsuarioActual = Depends(requiere_rol(ALUMNO))):
-    with conexion_usuario(usuario.id_auth) as conn:
-        act = conn.execute(
-            """select a.nombre from sigae.inscripcion i join sigae.actividad a on a.id_actividad = i.id_actividad
-                where i.id_inscripcion = %s""",
-            (id_inscripcion,),
-        ).fetchone()
-        resultado = conn.execute("select * from sigae.cancelar_inscripcion(%s)", (id_inscripcion,)).fetchone()
-    if act:
-        tareas.add_task(correo.aviso_baja, usuario.correo, usuario.nombre, act["nombre"])
-    return resultado
+# Una vez inscrito, el alumno debe terminar la actividad: ya no puede darse de baja solo.
+# Las bajas en casos especiales las hace el Administrador (POST /api/inscripciones/{id}/baja).
 
 
-@router.get("/inscripciones/{id_inscripcion}/constancia", summary="Datos de mi constancia de crédito acreditado")
+@router.get("/inscripciones/{id_inscripcion}/constancia", summary="Datos de mi constancia (solo después del cierre)")
 def constancia(id_inscripcion: int, usuario: UsuarioActual = Depends(requiere_rol(ALUMNO))):
     with conexion_usuario(usuario.id_auth) as conn:
         return conn.execute("select * from sigae.mi_constancia(%s)", (id_inscripcion,)).fetchone()

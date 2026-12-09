@@ -15,6 +15,7 @@ from app.core.errores import ErrorSIGAE
 from app.core.seguridad import ADMIN, PERSONAL, UsuarioActual, requiere_rol
 from app.schemas import (
     ActividadEntrada,
+    Baja,
     AulaEntrada,
     NuevaContrasena,
     ParametroEntrada,
@@ -162,14 +163,15 @@ def editar_actividad(id_actividad: int, body: ActividadEntrada, u: UsuarioActual
 
 
 @router.post("/actividades/{id_actividad}/desactivar", summary="Desactivar actividad")
-def desactivar_actividad(id_actividad: int, u: UsuarioActual = Depends(admin_o_personal)):
+def desactivar_actividad(id_actividad: int, tareas: BackgroundTasks, u: UsuarioActual = Depends(admin_o_personal)):
     # Los demás estados (Borrador, Activa, Llena, Cerrada) los asigna el sistema.
+    # Con inscritos solo se permite mientras el periodo de inscripción sigue abierto: la base
+    # cancela esas inscripciones y aquí se avisa a cada alumno para que elija otra actividad (INC-10).
     with conexion_usuario(u.id_auth) as conn:
-        return _uno_o_404(conn.execute(
-            """update sigae.actividad set estado = 'Inactiva'
-                where id_actividad = %s returning id_actividad, estado::text as estado""",
-            (id_actividad,),
-        ).fetchone(), "La actividad")
+        r = conn.execute("select sigae.desactivar_actividad(%s) as r", (id_actividad,)).fetchone()["r"]
+    for alumno in r.get("cancelados", []):
+        tareas.add_task(correo.aviso_actividad_cancelada, alumno["correo"], alumno["nombre"], r["actividad"])
+    return {"id_actividad": r["id_actividad"], "estado": r["estado"], "inscripciones_canceladas": len(r.get("cancelados", []))}
 
 
 @router.post("/actividades/{id_actividad}/reactivar", summary="Reactivar una actividad desactivada")
@@ -187,6 +189,15 @@ def borrar_actividad(id_actividad: int, u: UsuarioActual = Depends(admin_o_perso
         _uno_o_404(conn.execute(
             "delete from sigae.actividad where id_actividad = %s returning id_actividad", (id_actividad,)
         ).fetchone(), "La actividad")
+
+
+# ================================================================ bajas
+@router.post("/inscripciones/{id_inscripcion}/baja", summary="Dar de baja a un alumno (caso especial, con motivo)")
+def dar_de_baja(id_inscripcion: int, body: Baja, tareas: BackgroundTasks, u: UsuarioActual = Depends(solo_admin)):
+    with conexion_usuario(u.id_auth) as conn:
+        fila = conn.execute("select * from sigae.dar_de_baja(%s, %s)", (id_inscripcion, body.motivo)).fetchone()
+    tareas.add_task(correo.aviso_baja, fila["correo"], fila["alumno"], fila["actividad"], body.motivo)
+    return {"id_inscripcion": fila["id_inscripcion"], "lugares_disponibles": fila["lugares_disponibles"]}
 
 
 # ================================================================ usuarios

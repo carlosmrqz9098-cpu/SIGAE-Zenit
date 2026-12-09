@@ -1,8 +1,9 @@
-"""Grupos: lista de participantes y captura de asistencia y evidencia.
+"""Grupos: lista de participantes, pase de lista y evidencia.
 
-El docente (o el responsable de la actividad) solo captura métricas. El estatus
-del crédito (Acreditado / No acreditado / Pendiente) lo calcula la base de
-datos; nadie lo puede escribir a mano.
+La asistencia sale SOLO del pase de lista por día (el porcentaje lo calcula la
+base). El docente (o el responsable) marca la evidencia. El estatus del crédito
+(Acreditado / No acreditado / Pendiente) lo calcula la base de datos; nadie lo
+puede escribir a mano.
 """
 import json
 from datetime import date
@@ -13,7 +14,7 @@ from app.core import correo
 from app.core.database import conexion_sistema, conexion_usuario
 from app.core.errores import ErrorSIGAE
 from app.core.seguridad import UsuarioActual, get_usuario_actual
-from app.schemas import CapturaLote, PaseDeLista
+from app.schemas import EvidenciaLote, PaseDeLista
 
 router = APIRouter(prefix="/api", tags=["Grupos"])
 
@@ -50,22 +51,15 @@ def grupo(id_actividad: int, usuario: UsuarioActual = Depends(get_usuario_actual
     return {"actividad": actividad, "lista": lista}
 
 
-@router.put("/actividades/{id_actividad}/metricas", summary="Guardar asistencia y evidencia del grupo")
-def guardar_metricas(id_actividad: int, body: CapturaLote, tareas: BackgroundTasks,
-                     usuario: UsuarioActual = Depends(get_usuario_actual)):
+@router.put("/actividades/{id_actividad}/evidencias", summary="Guardar la evidencia del grupo")
+def guardar_evidencias(id_actividad: int, body: EvidenciaLote, tareas: BackgroundTasks,
+                       usuario: UsuarioActual = Depends(get_usuario_actual)):
     capturas = [c.model_dump() for c in body.capturas]
     antes = _estatus_actuales([c["id_inscripcion"] for c in capturas])
     with conexion_usuario(usuario.id_auth) as conn:
-        validas = {
-            f["id_inscripcion"]
-            for f in conn.execute(
-                "select id_inscripcion from sigae.inscripcion where id_actividad = %s", (id_actividad,)
-            ).fetchall()
-        }
-        if any(c["id_inscripcion"] not in validas for c in capturas):
-            raise ErrorSIGAE(422, "Hay alumnos que no pertenecen a esta actividad", "SGV02")
+        # La base revisa permiso, que cada alumno sea de esta actividad y recalcula el crédito.
         resultados = conn.execute(
-            "select * from sigae.guardar_metricas_lote(%s::jsonb)", (json.dumps(capturas),)
+            "select * from sigae.guardar_evidencias_lote(%s, %s::jsonb)", (id_actividad, json.dumps(capturas))
         ).fetchall()
     _avisar_creditos(tareas, antes, resultados)
     return {

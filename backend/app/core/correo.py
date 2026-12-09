@@ -56,20 +56,29 @@ def aviso_inscripcion(correo: str, nombre: str, actividad: str, horario: str, au
     enviar(correo, f"Te inscribiste a {actividad}",
            f"Hola, {nombre}:\n\nQuedaste inscrito en {actividad}.\n"
            f"Horario: {horario}\nLugar: {aula}\n\n"
-           "Si ya no puedes asistir, date de baja en SIGAE mientras el periodo esté abierto para liberar tu lugar.")
+           "Una vez inscrito debes terminar la actividad. Si tienes un caso especial, "
+           "acude a Servicios Extra-Escolares.")
 
 
-def aviso_baja(correo: str, nombre: str, actividad: str) -> None:
-    enviar(correo, f"Te diste de baja de {actividad}",
-           f"Hola, {nombre}:\n\nTu inscripción en {actividad} quedó cancelada y tu lugar se liberó. "
-           "Si el periodo sigue abierto, puedes inscribirte en otra actividad.")
+def aviso_baja(correo: str, nombre: str, actividad: str, motivo: str) -> None:
+    enviar(correo, f"Se canceló tu inscripción en {actividad}",
+           f"Hola, {nombre}:\n\nServicios Extra-Escolares canceló tu inscripción en {actividad}.\n"
+           f"Motivo: {motivo}\n\n"
+           "Si el periodo de inscripción sigue abierto, puedes inscribirte en otra actividad.")
+
+
+def aviso_actividad_cancelada(correo: str, nombre: str, actividad: str) -> None:
+    enviar(correo, f"La actividad {actividad} se canceló",
+           f"Hola, {nombre}:\n\nServicios Extra-Escolares canceló la actividad {actividad}, así que tu inscripción "
+           "quedó cancelada. El periodo de inscripción sigue abierto: entra a SIGAE y elige otra actividad.")
 
 
 def aviso_credito(correo: str, nombre: str, actividad: str, estatus: str, asistencia) -> None:
     if estatus == "Acreditado":
-        enviar(correo, f"¡Acreditaste {actividad}!",
-               f"Hola, {nombre}:\n\nTu crédito de {actividad} quedó ACREDITADO "
-               f"(asistencia: {asistencia} %). Ya puedes descargar tu constancia en SIGAE, en Mis inscripciones.")
+        enviar(correo, f"Vas acreditado en {actividad}",
+               f"Hola, {nombre}:\n\nCon los datos de tu docente, por ahora tu crédito de {actividad} aparece como "
+               f"ACREDITADO (asistencia: {asistencia} %). Es preliminar: sigue asistiendo. "
+               "Tu constancia estará disponible en SIGAE, en Mis inscripciones, cuando se cierre la actividad.")
     else:
         enviar(correo, f"Tu crédito de {actividad}",
                f"Hola, {nombre}:\n\nCon los datos que capturó tu docente, por ahora tu crédito de {actividad} "

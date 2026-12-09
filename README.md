@@ -22,9 +22,9 @@ El navegador **nunca** habla directo con la base. Todo pasa por el backend, que 
 
 | Rol | Qué puede hacer |
 |---|---|
-| Alumno | Ver el catálogo, inscribirse, darse de baja, ver su avance y descargar materiales |
-| Docente | Ver sus grupos, capturar asistencia y evidencia, subir materiales |
-| Administrador | Periodos, actividades, aulas, usuarios, parámetros, bitácora y tareas automáticas |
+| Alumno | Ver el catálogo, inscribirse (una vez inscrito debe terminar la actividad), ver su avance, descargar materiales y, al cierre, su constancia |
+| Docente | Ver sus grupos, pasar lista por día (la asistencia se calcula sola), marcar la evidencia y subir materiales |
+| Administrador | Periodos, actividades, aulas, usuarios, parámetros, bitácora, tareas automáticas y bajas en casos especiales (con motivo) |
 
 Un alumno que es responsable de una actividad también ve "Mis grupos".
 
