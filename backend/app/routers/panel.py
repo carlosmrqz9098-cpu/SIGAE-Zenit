@@ -56,7 +56,10 @@ def panel(u: UsuarioActual = Depends(get_usuario_actual)):
                      (select count(*) from sigae.actividad where estado in ('Activa', 'Llena')) as actividades_abiertas,
                      (select count(*) from sigae.actividad where estado = 'Borrador') as borradores,
                      (select count(*) from sigae.inscripcion where estado = 'Activa') as inscripciones_activas,
-                     (select count(*) from sigae.avance_academico where estatus_credito = 'Acreditado') as acreditados"""
+                     (select count(*) from sigae.avance_academico av
+                        join sigae.inscripcion i on i.id_inscripcion = av.id_inscripcion
+                       where av.estatus_credito = 'Acreditado'
+                         and i.estado in ('Activa', 'Evaluada')) as acreditados"""
             ).fetchone()
             datos["actividades"] = conn.execute(
                 """select a.id_actividad, a.nombre, a.estado::text as estado, a.cupo_maximo,

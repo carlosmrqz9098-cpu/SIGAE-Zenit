@@ -21,3 +21,6 @@ dist/
 Thumbs.db
 desktop.ini
 _to_delete/
+
+# Caché de Vite
+.vite/

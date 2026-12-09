@@ -81,10 +81,23 @@ def preparar_subida(id_actividad: int, body: SolicitudSubida, usuario: UsuarioAc
     return {"ruta": ruta, "url_subida": supabase.url_subida_firmada(ruta)}
 
 
+def ruta_valida(ruta: str, id_actividad: int) -> bool:
+    """Solo se aceptan rutas con el formato exacto que genera preparar_subida."""
+    return re.fullmatch(rf"actividad_{id_actividad}/[0-9a-f]{{32}}_[A-Za-z0-9._-]+", ruta) is not None
+
+
 @router.post("/actividades/{id_actividad}/materiales", status_code=201, summary="Paso 3: registrar el archivo subido")
 def confirmar_subida(id_actividad: int, body: ConfirmarSubida, usuario: UsuarioActual = Depends(get_usuario_actual)):
-    if not body.ruta.startswith(f"actividad_{id_actividad}/") or ".." in body.ruta:
+    if not ruta_valida(body.ruta, id_actividad):
         raise ErrorSIGAE(422, "Ruta de archivo inválida", "SGV04")
+    # Antes de tocar Storage: el usuario debe poder gestionar la actividad y la ruta no debe
+    # pertenecer a un material ya registrado. Si no se revisara aquí, un error de permiso
+    # borraría (en el except de abajo) el archivo de otro material.
+    with conexion_usuario(usuario.id_auth) as conn:
+        if not _puede_gestionar(conn, id_actividad):
+            raise ErrorSIGAE(403, "Solo el responsable, el Personal o el Administrador pueden subir materiales", "SGA03")
+        if conn.execute("select 1 from sigae.material where ruta_archivo = %s", (body.ruta,)).fetchone():
+            raise ErrorSIGAE(409, "Ese archivo ya está registrado", "SGC11")
     info = supabase.info_archivo(body.ruta)
     if info is None:
         raise ErrorSIGAE(422, "El archivo no se terminó de subir. Intenta de nuevo.", "SGV05")

@@ -84,7 +84,7 @@ class UsuarioNuevo(_Base):
     nombre: str = Field(min_length=1, max_length=150)
     correo: Correo
     rol: Rol
-    matricula: str | None = Field(default=None, max_length=20)
+    matricula: str | None = Field(default=None, max_length=10)
     sexo: Sexo | None = None
     contrasena: str = Field(min_length=8, max_length=72)
 
@@ -101,7 +101,7 @@ class UsuarioNuevo(_Base):
 class UsuarioCambios(_Base):
     nombre: str = Field(min_length=1, max_length=150)
     rol: Rol
-    matricula: str | None = Field(default=None, max_length=20)
+    matricula: str | None = Field(default=None, max_length=10)
     sexo: Sexo | None = None
     activo: bool
 
