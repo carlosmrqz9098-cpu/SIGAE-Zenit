@@ -83,7 +83,8 @@ export function Inicio() {
                           <span>{i.aula}</span>
                         </div>
                         <TiraDias dias={i.dias} inicio={i.hora_inicio} fin={i.hora_fin} />
-                        <EstadoCredito para="alumno" chico valor={i.estatus_credito} />
+                        <EstadoCredito para="alumno" chico valor={i.estatus_credito}
+                          detalle={i.estatus_credito === "Acreditado" && i.estado_inscripcion !== "Evaluada" ? "Vas acreditado (preliminar)" : undefined} />
                       </li>
                     ))}
                   </ul>
